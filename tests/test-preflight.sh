@@ -47,7 +47,7 @@ if [[ $push_default != current ]]; then
   printf 'preflight should set push.default to current, got %s\n' "$push_default" >&2
   exit 1
 fi
-if [[ $email != '60485595+jhonnyisaacc@users.noreply.github.com' || $name != jhonnyisaacc || $sign != true || $hooks != .githooks ]]; then
+if [[ $email != '60485595+heyjonyyy@users.noreply.github.com' || $name != heyjonyyy || $sign != true || $hooks != .githooks ]]; then
   printf 'preflight config mismatch: %s <%s> sign=%s hooks=%s\n' "$name" "$email" "$sign" "$hooks" >&2
   exit 1
 fi
@@ -65,7 +65,7 @@ fi
 echo hi >"$tmp/repo/a"
 git -C "$tmp/repo" add a
 git -C "$tmp/repo" commit -q -m 'signed'
-if [[ $(git -C "$tmp/repo" log -1 --format='%an <%ae>') != 'jhonnyisaacc <60485595+jhonnyisaacc@users.noreply.github.com>' ]]; then
+if [[ $(git -C "$tmp/repo" log -1 --format='%an <%ae>') != 'heyjonyyy <60485595+heyjonyyy@users.noreply.github.com>' ]]; then
   printf 'commit author drifted\n' >&2
   exit 1
 fi
