@@ -7,7 +7,7 @@
 Code, PRs, CI (Actions), rulesets, repo secrets.
 
 ## Prerequisites
-Repo under `heyjonyyy`; 2FA on the account.
+Repo under `jesuisjony`; 2FA on the account.
 
 ## What the bot can automate
 | Task | Connector |

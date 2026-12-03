@@ -48,7 +48,7 @@ The script sets the author from `policy/author`, turns on SSH commit signing fro
 Agent key separate from personal GPG; network allowlist; hooks deny secret reads; no production credentials in the environment.
 
 ## How to verify it works
-Preflight run: setup script exits 0, commit shows Verified, author heyjonyyy, no Cursor trailer, branch renamed to a valid prefix.
+Preflight run: setup script exits 0, commit shows Verified, author jesuisjony, no Cursor trailer, branch renamed to a valid prefix.
 
 ## Recurring checks
 | Check | Cadence |

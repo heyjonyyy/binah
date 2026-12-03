@@ -1,8 +1,8 @@
 # Merge playbook
 
-Version: 4.10 (matches rules.md).
+Version: 4.11 (matches rules.md).
 
-PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. Until a repo has the auto-merge setup, the agent that owns a PR merges it itself (`gh pr merge <n> --squash`) once it is ready, CI is green, `guard-paths` passes, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready. Tier A PRs wait for Jhonny's approval label. Where this file says "auto-merge", read "the owning agent merges" until the setup exists.
+PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. Until a repo has the auto-merge setup, the agent that owns a PR merges it itself (`gh pr merge <n> --squash`) once it is ready, CI is green, `guard-paths` passes, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready. A Tier A PR keeps `gate` red until Jhonny reviews it and merges with admin bypass. Where this file says "auto-merge", read "the owning agent merges" until the setup exists.
 
 How a refactor run gets its PRs merged. The rules' Merging section is the summary; this file is the procedure. Commands use the gh CLI. While Cursor cloud agents treat gh as read-only, the gh write steps (turning on auto-merge, retargeting a child) run in the repo workflows named below, and agents run the git steps.
 
@@ -54,7 +54,7 @@ gh pr create --draft --base <run> --title "<title>" --body-file <body>
   gh pr checks <n> --required --watch
   gh pr view <n> --json state,mergeStateStatus,reviewDecision,autoMergeRequest
   ```
-- Tier A PRs: label `tier-a`, say what Jhonny is deciding in the first line of the body, and keep working on something else. `guard-paths` holds the merge until Jhonny applies the approval label; auto-merge then finishes it.
+- Tier A PRs: label `tier-a`, say what Jhonny is deciding in the first line of the body, and keep working on something else. The `guard` job keeps `gate` red, so auto-merge never fires; Jhonny reviews the PR and merges it with admin bypass.
 - Dependent work starts only after `gh pr view <n> --json state -q .state` prints `MERGED`. Branch it from the fresh `origin/<run>`, not from the merged branch.
 
 ## 3. Limits
