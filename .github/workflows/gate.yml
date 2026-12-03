@@ -59,6 +59,7 @@ jobs:
           bash ./scripts/verify.sh
 
   guard:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,6 +102,7 @@ jobs:
           bash .binah/.github/gate/guard.sh "$RUNNER_TEMP/changed" "$RUNNER_TEMP/base-paths" "$RUNNER_TEMP/head-paths"
 
   approval:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -135,11 +137,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Require all three jobs
+      - name: Require the jobs this event needs
         env:
+          EVENT: ${{ github.event_name }}
           VERIFY: ${{ needs.verify.result }}
           GUARD: ${{ needs.guard.result }}
           APPROVAL: ${{ needs.approval.result }}
         run: |
-          printf 'verify=%s guard=%s approval=%s\n' "$VERIFY" "$GUARD" "$APPROVAL"
-          [[ $VERIFY == success && $GUARD == success && $APPROVAL == success ]]
+          printf 'event=%s verify=%s guard=%s approval=%s\n' "$EVENT" "$VERIFY" "$GUARD" "$APPROVAL"
+          if [[ $EVENT == push ]]; then
+            [[ $VERIFY == success ]]
+          else
+            [[ $VERIFY == success && $GUARD == success && $APPROVAL == success ]]
+          fi

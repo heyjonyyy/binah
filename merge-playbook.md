@@ -1,6 +1,6 @@
 # Merge playbook
 
-Version: 4.12 (matches rules.md).
+Version: 4.13 (matches rules.md).
 
 PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. Until a repo has the auto-merge setup, the agent that owns a PR merges it itself (`gh pr merge <n> --squash`) once it is ready, CI is green, `guard-paths` passes, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready. A Tier A PR keeps `gate` red until Jhonny reviews it and merges with admin bypass. Where this file says "auto-merge", read "the owning agent merges" until the setup exists.
 
@@ -9,9 +9,9 @@ How a refactor run gets its PRs merged. The rules' Merging section is the summar
 Placeholders: `<base>` is the project base the brief names, `<run>` is the run's integration branch (`refactor/run-<nn>`), `<n>` is a PR number.
 
 ## 0. Before the run (Tier A, once per repo)
-- Repo settings: Allow auto-merge on, squash as the only merge method, automatic head-branch deletion off.
+- Repo settings: Allow auto-merge on, squash as the only merge method, automatic head-branch deletion on.
   ```
-  gh repo edit --enable-auto-merge --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge=false
+  gh repo edit --enable-auto-merge --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge=true
   ```
 - Ruleset on `<base>` (the production branch) only: one required check, `gate` (which covers CI, branch name, signed and no-AI-co-author commits, ratchets and stack limits; anything not built yet is marked planned in rules.md), squash only, linear history, signed commits, no force-push or deletion. Integration branches (`refactor/run-*`) carry no rulesets and no required checks; CI still runs on every PR into them.
 - Workflows: `automerge.yml` (turns on auto-merge when a PR is marked ready), `restack.yml` (retargets children after a merge), and `scripts/check-one-pr.sh` in `hygiene` (section 3).
@@ -78,7 +78,7 @@ gh pr create --draft --base <run> --title "<title>" --body-file <body>
 ## 4. After a parent merges: retarget and restack
 Daily keep-current is a different operation. `scripts/keep-current.sh` merges the pull request's base into its head and never rebases, so signatures stay. This section replays only the child's own commits after a parent squash, then signs them again.
 
-GitHub doesn't reliably retarget children when a merged branch is deleted through the API, and a child whose base branch is deleted can get closed. So branches aren't deleted during the run, and children are retargeted explicitly.
+When automatic head-branch deletion removes a merged parent branch, GitHub retargets each child to the parent's base (probed 2026-12-03). A branch deleted any other way, with `git push --delete` or the API, closes every PR based on it. So auto-delete stays on, a manual delete waits until no open PR uses the branch as a base, and restack.yml still retargets explicitly in case a branch survives the merge.
 - restack.yml, on a merged PR, retargets each child and comments the parent's last head commit on it:
   ```
   gh pr list --state open --base <parent-branch> --json number -q '.[].number'

@@ -2,6 +2,12 @@
 
 One entry per lesson, newest first. Each entry says what happened, the likely cause, and the fix.
 
+## 2026-12-03: stacked PR #21 merged into an already merged branch
+
+- What happened: #20 (head `feat/fleet-kit`) merged into `main`. 18 seconds later #21, stacked on #20, merged into `feat/fleet-kit`. Its changes never reached `main`. The step 0 preflight of the next task caught it, and #22 replayed #21 onto `main`.
+- Cause: automatic head-branch deletion was off, so `feat/fleet-kit` survived the merge and #21 kept it as its base. A probe on a throwaway repo showed that with auto-delete on, GitHub retargets the child to `main`. With `git push --delete`, GitHub closes the child.
+- Fix: auto-delete is on (rules.md 4.13). In the next PR, `fleet/merge-guarded.sh` refuses a PR whose base is not the default branch, and `state.json` flags an open PR whose base branch is merged or deleted.
+
 ## 2026-12-03: auto-mode classifier blocked fleet-kit work as "Undermining Oversight"
 
 - What happened: while building the fleet kit, the Claude Code auto-mode classifier denied 3 actions as "Undermining Oversight": a subagent brief that told the agent to commit with no AI trailer, a local test that weakened the guard script on purpose to prove the tests catch it, and an actionlint download.

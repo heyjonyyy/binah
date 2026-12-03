@@ -85,6 +85,45 @@ for label in p1 p2 p3 tier-a tier-b; do
   grep -qx -- "- \[ \] $label" "$root/.github/ISSUE_TEMPLATE/work.md" || die "work.md is missing the $label option"
 done
 
+python3 - "$root/.github/workflows/gate.yml" >"$tmp/decide.sh" <<'PY'
+import sys
+lines = open(sys.argv[1]).read().split("\n")
+start = next(i for i, l in enumerate(lines) if l.strip() == "- name: Require the jobs this event needs")
+run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+indent = len(lines[run + 1]) - len(lines[run + 1].lstrip())
+body = []
+for l in lines[run + 1:]:
+    if l.strip() and len(l) - len(l.lstrip()) < indent:
+        break
+    body.append(l[indent:])
+print("\n".join(body))
+PY
+
+decide() {
+  local want=$1 event=$2 verify=$3 guard=$4 approval=$5
+  if EVENT=$event VERIFY=$verify GUARD=$guard APPROVAL=$approval bash -e "$tmp/decide.sh" >/dev/null; then
+    [[ $want == pass ]] || die "gate should fail: $event verify=$verify guard=$guard approval=$approval"
+  else
+    [[ $want == fail ]] || die "gate should pass: $event verify=$verify guard=$guard approval=$approval"
+  fi
+}
+
+decide pass push success skipped skipped
+decide fail push failure skipped skipped
+decide fail push cancelled skipped skipped
+decide pass pull_request success success success
+decide fail pull_request success skipped success
+decide fail pull_request success failure success
+decide fail pull_request_review success success failure
+decide fail pull_request_review failure success success
+
+for job in guard approval; do
+  grep -A1 -x "  $job:" "$root/.github/workflows/gate.yml" | grep -qxF "    if: github.event_name != 'push'" || die "the $job job must skip push events"
+done
+for caller in "$root/.github/workflows/ci.yml" "$root/fleet/templates/gate-caller.yml"; do
+  grep -A2 -x '  push:' "$caller" | grep -qxF '    branches: [main]' || die "$caller must run the gate on pushes to main"
+done
+
 python3 - "$root/.github/workflows/gate.yml" <<'PY' || status=1
 import re, sys
 text = open(sys.argv[1]).read()
