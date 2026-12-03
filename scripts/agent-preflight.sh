@@ -12,8 +12,8 @@ if [[ ! -f $author_file ]]; then
   printf 'agent-preflight: missing %s\n' "$author_file" >&2
   exit 1
 fi
-if [[ ! -x $root/.githooks/commit-msg ]]; then
-  printf 'agent-preflight: missing .githooks/commit-msg\n' >&2
+if [[ ! -x $root/.githooks/pre-push ]]; then
+  printf 'agent-preflight: missing .githooks/pre-push\n' >&2
   exit 1
 fi
 
@@ -70,17 +70,8 @@ install_hooks() {
   local hooks_path
   hooks_path=$(git config --get core.hooksPath || true)
   if [[ -n $hooks_path && -f $hooks_path/.dispatcher ]]; then
-    # Cursor runs its co-author hook after the repo hook, so a strip in
-    # .githooks/commit-msg is too early. Chain .githooks first, then strip again.
     printf '%s\n' "$root/.githooks" >"$hooks_path/.cursor-original-hooks-path"
-    local late=$hooks_path/commit-msg.cursor.z-strip-cursor-trailer
-    cat >"$late" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-root=\$(git rev-parse --show-toplevel)
-exec "\$root/.githooks/commit-msg" "\$1"
-EOF
-    chmod +x "$late"
+    rm -f "$hooks_path/commit-msg.cursor.z-strip-cursor-trailer"
     return 0
   fi
   git config --local core.hooksPath .githooks

@@ -19,25 +19,3 @@ branch_name_allowed() {
   printf '%s\n' "$name" | grep -E -q -f "$regex_file"
 }
 
-strip_forbidden_trailers() {
-  local msg=$1
-  local patterns=$2
-  local tmp line
-  tmp=$(mktemp)
-  cp "$msg" "$tmp"
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ -z $line || $line == \#* ]] && continue
-    grep -E -v -e "$line" "$tmp" >"$tmp.next" || true
-    mv "$tmp.next" "$tmp"
-  done <"$patterns"
-  awk '
-    { line[NR] = $0 }
-    END {
-      n = NR
-      while (n > 0 && line[n] ~ /^[[:space:]]*$/) n--
-      for (i = 1; i <= n; i++) print line[i]
-      if (NR > 0) print ""
-    }
-  ' "$tmp" >"$msg"
-  rm -f "$tmp"
-}
