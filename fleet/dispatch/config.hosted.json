@@ -1,0 +1,72 @@
+{
+  "repos": [
+    {
+      "repo": "jesuisjony/davar",
+      "path": "~/fleet/davar"
+    },
+    {
+      "repo": "jesuisjony/pana",
+      "path": "~/fleet/pana"
+    },
+    {
+      "repo": "jesuisjony/whale",
+      "path": "~/fleet/whale"
+    },
+    {
+      "repo": "jesuisjony/shaul",
+      "path": "~/fleet/shaul"
+    },
+    {
+      "repo": "jesuisjony/ichiro",
+      "path": "~/fleet/ichiro"
+    },
+    {
+      "repo": "jesuisjony/binah",
+      "path": "~/fleet/binah"
+    },
+    {
+      "repo": "jesuisjony/coins",
+      "path": "~/fleet/coins"
+    }
+  ],
+  "agent_command": [
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "auto",
+    "--settings",
+    "{settings}"
+  ],
+  "review_command": [
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "plan",
+    "--settings",
+    "{settings}"
+  ],
+  "settings": "fleet/agent-settings.json",
+  "concurrency": 1,
+  "job_timeout_minutes": 60,
+  "review_timeout_minutes": 10,
+  "verify_timeout_minutes": 20,
+  "max_retries": 2,
+  "max_jobs_per_run": 1,
+  "branch_template": "agent/{issue}-{slug}",
+  "clone_missing": true,
+  "agent_token_env": "CLAUDE_CODE_OAUTH_TOKEN",
+  "run_budget_minutes": 330,
+  "worktrees": "~/fleet-worktrees",
+  "lock": "~/.cache/binah-dispatch/dispatch.lock",
+  "state": "~/.cache/binah-dispatch/state.json",
+  "status_issue": {
+    "repo": "jesuisjony/binah",
+    "title": "Fleet status"
+  }
+}

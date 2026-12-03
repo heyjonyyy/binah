@@ -21,6 +21,8 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
 import model as m
+import kit
+import status
 
 DEFAULTS = {
     "repos": [],
@@ -48,6 +50,16 @@ DEFAULTS = {
     "stuck_days": 3,
     "token_file": "~/.config/binah/dispatch-token",
     "approvals": "~/.local/state/binah/approvals.jsonl",
+    "agent_token_env": None,
+    "limit_patterns": [
+        r"usage limit reached",
+        r"you've hit your (?:session|weekly|usage) limit",
+        r"\b(?:5-hour|five-hour|weekly) limit\b",
+    ],
+    "run_budget_minutes": None,
+    "clone_missing": False,
+    "status_issue": None,
+    "kit_source": "jesuisjony/binah",
 }
 
 
@@ -102,9 +114,9 @@ class MissingToken(RuntimeError):
 
 def scoped_env(token_file: str) -> dict:
     path = resolve(token_file)
-    token = path.read_text().strip() if path.is_file() else ""
+    token = os.environ.get("GH_TOKEN", "").strip() or (path.read_text().strip() if path.is_file() else "")
     if not token:
-        raise MissingToken(f"no dispatcher token in {path}; a live run uses only the scoped token, never the default gh login")
+        raise MissingToken(f"no dispatcher token in GH_TOKEN or {path}; a live run uses only the scoped token, never the default gh login")
     return {
         "GH_TOKEN": token,
         "GITHUB_TOKEN": token,
@@ -116,12 +128,21 @@ def scoped_env(token_file: str) -> dict:
     }
 
 
+def agent_env(token_env: Optional[str]) -> dict:
+    if not token_env:
+        return {}
+    token = os.environ.get("AGENT_TOKEN", "").strip() or os.environ.get(token_env, "").strip()
+    if not token:
+        raise MissingToken(f"no agent token: set AGENT_TOKEN or {token_env}")
+    return {token_env: token}
+
+
 class Gh:
     def __init__(self, binary: str = "gh"):
         self.binary = binary
 
-    def run(self, *args: str, ok: tuple = (0,)) -> str:
-        proc = subprocess.run([self.binary, *args], capture_output=True, text=True)
+    def run(self, *args: str, ok: tuple = (0,), stdin: Optional[str] = None) -> str:
+        proc = subprocess.run([self.binary, *args], capture_output=True, text=True, input=stdin)
         if proc.returncode not in ok:
             raise GhError(f"gh {' '.join(args)}: {proc.stderr.strip() or proc.stdout.strip()}")
         return proc.stdout
@@ -225,6 +246,26 @@ class Gh:
             args += ["--label", label]
         return self.run(*args).strip()
 
+    def issue_body(self, repo: str, number: int) -> str:
+        return (self.json("issue", "view", str(number), "-R", repo, "--json", "body") or {}).get("body", "")
+
+    def edit_issue_body(self, repo: str, number: int, body: str) -> None:
+        self.run("issue", "edit", str(number), "-R", repo, "--body-file", "-", stdin=body)
+
+    def pin_issue(self, repo: str, number: int) -> None:
+        self.run("issue", "pin", str(number), "-R", repo)
+
+    def close_issue(self, repo: str, number: int, comment: str) -> None:
+        self.run("issue", "close", str(number), "-R", repo, "--comment", comment)
+
+    def file(self, repo: str, path: str) -> Optional[str]:
+        try:
+            return self.run("api", f"repos/{repo}/contents/{path}", "-H", "Accept: application/vnd.github.raw")
+        except GhError as e:
+            if "404" in str(e) or "Not Found" in str(e):
+                return None
+            raise
+
     def label_issue(self, repo: str, number: int, label: str) -> None:
         self.run("issue", "edit", str(number), "-R", repo, "--add-label", label)
 
@@ -255,12 +296,25 @@ class Runner:
             raise RuntimeError(f"git {' '.join(args)}: {proc.stderr.strip()}")
         return proc.stdout
 
+    def ensure_checkout(self, repo: str, checkout: Path) -> None:
+        if (checkout / ".git").exists() or not self.cfg.clone_missing:
+            return
+        checkout.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(["git", "clone", "--quiet", f"https://github.com/{repo}.git", str(checkout)],
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(f"git clone {repo}: {proc.stderr.strip()}")
+
     def workspace(self, checkout: Path, branch: str, default: str) -> Path:
         path = resolve(self.cfg.worktrees) / checkout.name / branch.replace("/", "-")
         self.git(checkout, "fetch", "--quiet", "origin", default)
+        resumed = bool(self.git(checkout, "ls-remote", "--heads", "origin", branch).strip())
+        if resumed:
+            self.git(checkout, "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            self.git(checkout, "worktree", "add", "--quiet", "--no-track", "-B", branch, str(path), f"origin/{default}")
+            start = f"origin/{branch}" if resumed else f"origin/{default}"
+            self.git(checkout, "worktree", "add", "--quiet", "--no-track", "-B", branch, str(path), start)
         return path
 
     def cleanup(self, checkout: Path, path: Path) -> None:
@@ -333,6 +387,9 @@ def run_attempt(issue: m.Issue, branch: str, default: str, wt: Path, previous: O
     pr = gh.pr_for_head(issue.repo, branch)
     number = pr.number if pr else None
 
+    if m.hit_usage_limit(session, cfg.limit_patterns):
+        return m.Attempt(m.Outcome.LIMITED, "the agent hit its usage limit", None, number)
+
     def failed(reason: str) -> m.Attempt:
         if blocked:
             return m.Attempt(m.Outcome.BLOCKED, f"the session hit a blocked action and did not finish ({reason})", blocked, number)
@@ -358,10 +415,34 @@ def run_attempt(issue: m.Issue, branch: str, default: str, wt: Path, previous: O
     return m.Attempt(m.Outcome.PASSED, "review PASS: " + reason, blocked, number)
 
 
-def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list) -> JobRecord:
+@dataclass
+class RunControl:
+    deadline: Optional[dt.datetime] = None
+    stopped: Optional[str] = None
+
+    def stop_reason(self, attempt_minutes: int) -> Optional[str]:
+        if self.stopped:
+            return self.stopped
+        if self.deadline and dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=attempt_minutes) > self.deadline:
+            return "the run budget has no room for another attempt"
+        return None
+
+
+def attempt_minutes(cfg: Config) -> int:
+    return cfg.job_timeout_minutes + cfg.verify_timeout_minutes + cfg.review_timeout_minutes
+
+
+def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list,
+            control: Optional[RunControl] = None) -> JobRecord:
+    control = control or RunControl()
     branch = m.branch_name(cfg.branch_template, issue)
     record = JobRecord(issue.repo, issue.number, issue.title, branch, started_at=now_iso())
     checkout = cfg.checkout(issue.repo)
+    reason = control.stop_reason(attempt_minutes(cfg))
+    if reason:
+        record.outcome, record.reason, record.finished_at = "deferred", reason, now_iso()
+        return record
+    runner.ensure_checkout(issue.repo, checkout)
     if not (checkout / ".git").exists():
         record.outcome, record.reason = "skipped", f"no local checkout at {checkout}"
         record.finished_at = now_iso()
@@ -372,6 +453,10 @@ def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list
     total = cfg.max_retries + 1
     try:
         for n in range(1, total + 1):
+            reason = control.stop_reason(attempt_minutes(cfg)) if n > 1 else None
+            if reason:
+                record.outcome, record.reason = "deferred", reason
+                break
             attempt = run_attempt(issue, branch, default, wt, previous, cfg, gh, runner)
             record.attempts, record.pr, record.reason = n, attempt.pr, attempt.reason
             step = m.next_step(attempt, n, cfg.max_retries)
@@ -382,6 +467,10 @@ def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list
                 record.outcome = "passed"
                 if attempt.blocked_action:
                     decisions.append(decision(issue, "denied_but_finished", attempt.blocked_action, attempt.reason))
+                break
+            if step == "stop":
+                control.stopped = "the agent hit its usage limit earlier in this run"
+                record.outcome = "limited"
                 break
             if step == "blocked":
                 gh.label_issue(issue.repo, issue.number, "blocked")
@@ -535,10 +624,13 @@ def single_run(lock_path: Path):
         yield True
 
 
-def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now: Optional[dt.datetime] = None) -> dict:
+def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now: Optional[dt.datetime] = None,
+             previous: Optional[dict] = None) -> dict:
     now = now or dt.datetime.now(dt.timezone.utc)
     state_path = resolve(cfg.state)
-    previous = json.loads(state_path.read_text()) if state_path.exists() else {}
+    if previous is None:
+        previous = json.loads(state_path.read_text()) if state_path.exists() else {}
+    control = RunControl(now + dt.timedelta(minutes=cfg.run_budget_minutes) if cfg.run_budget_minutes else None)
     defaults, issues, prs, red_main, no_gate, errors = {}, {}, {}, [], [], []
     for repo in cfg.repo_names():
         try:
@@ -562,7 +654,7 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
     decisions, ran = [], []
     if not dry_run and batch:
         with ThreadPoolExecutor(max_workers=max(1, cfg.concurrency)) as pool:
-            ran = list(pool.map(lambda issue: run_job(issue, cfg, gh, runner, decisions), batch))
+            ran = list(pool.map(lambda issue: run_job(issue, cfg, gh, runner, decisions, control), batch))
         for repo in {j.repo for j in ran}:
             issues[repo] = gh.issues(repo)
             prs[repo] = gh.open_prs(repo)
@@ -578,6 +670,57 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_path.write_text(json.dumps(state, indent=2) + "\n")
     return state
+
+
+def status_memory(cfg: Config, gh: Gh) -> dict:
+    target = cfg.status_issue
+    number = gh.find_open_issue(target["repo"], target["title"])
+    return status.memory(gh.issue_body(target["repo"], number)) if number else {}
+
+
+def publish_status(cfg: Config, gh: Gh, state: dict, run_url: str) -> str:
+    target = cfg.status_issue
+    body = status.render(state, run_url)
+    number = gh.find_open_issue(target["repo"], target["title"])
+    if number:
+        gh.edit_issue_body(target["repo"], number, body)
+        return f"updated {target['repo']}#{number}"
+    url = gh.create_issue(target["repo"], target["title"], body, [])
+    gh.pin_issue(target["repo"], int(url.rstrip("/").rsplit("/", 1)[-1]))
+    return f"created and pinned {url}"
+
+
+def run_url() -> str:
+    parts = [os.environ.get(k, "") for k in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID")]
+    return f"{parts[0]}/{parts[1]}/actions/runs/{parts[2]}" if all(parts) else ""
+
+
+def check_drift(cfg: Config, gh: Gh, apply: bool) -> int:
+    wanted = kit.templates(ROOT)
+    failed = 0
+    for repo in cfg.repo_names():
+        if repo == cfg.kit_source:
+            continue
+        problems = []
+        try:
+            problems = kit.drift({path: gh.file(repo, path) for path in kit.WATCHED}, wanted)
+            outcome = kit.reconcile(
+                repo, problems,
+                find=lambda: gh.find_open_issue(repo, kit.ISSUE_TITLE),
+                body_of=lambda n: gh.issue_body(repo, n),
+                create=lambda body: gh.create_issue(repo, kit.ISSUE_TITLE, body, []),
+                edit=lambda n, body: gh.edit_issue_body(repo, n, body),
+                close=lambda n: gh.close_issue(repo, n, "The kit matches `fleet/templates` again."),
+                apply=apply)
+        except GhError as e:
+            failed += 1
+            outcome = f"error: {e}"
+        print(f"{repo}: {outcome}")
+        for problem in problems:
+            print(f"  - {problem}")
+    if not apply:
+        print("dry run: pass --apply to open, update or close the drift issues")
+    return 1 if failed else 0
 
 
 def label_plan(wanted: list, existing: list) -> list:
@@ -625,9 +768,14 @@ def main(argv: Optional[list] = None) -> int:
     run.add_argument("--config")
     run.add_argument("--dry-run", action="store_true", help="read GitHub and print the plan and state; write nothing")
     run.add_argument("--full", action="store_true", help="run every ready issue, not only max_jobs_per_run")
+    run.add_argument("--status-issue", action="store_true", help="read memory from and write state to the status issue")
+    run.add_argument("--state-out", help="also write the state JSON to this path")
     labels = sub.add_parser("sync-labels", help="apply fleet/labels.json to every repo")
     labels.add_argument("--config")
     labels.add_argument("--apply", action="store_true")
+    drift_cmd = sub.add_parser("drift", help="compare each fleet repo's kit files with fleet/templates")
+    drift_cmd.add_argument("--config")
+    drift_cmd.add_argument("--apply", action="store_true")
     verdict = sub.add_parser("verdict", help="print whether merge-guarded may merge a PR")
     verdict.add_argument("repo")
     verdict.add_argument("pr", type=int)
@@ -648,19 +796,31 @@ def main(argv: Optional[list] = None) -> int:
     cfg = Config.load(args.config)
     if args.cmd == "sync-labels":
         return sync_labels(cfg, gh, args.apply)
-    if args.dry_run:
-        print(json.dumps(dispatch(cfg, gh, Runner(cfg), True, args.full), indent=2))
-        return 0
-    try:
-        os.environ.update(scoped_env(cfg.token_file))
-    except MissingToken as e:
-        print(f"dispatch: {e}", file=sys.stderr)
+    if args.cmd == "drift":
+        return check_drift(cfg, gh, args.apply)
+    if not args.dry_run:
+        try:
+            os.environ.update(scoped_env(cfg.token_file))
+            os.environ.update(agent_env(cfg.agent_token_env))
+        except MissingToken as e:
+            print(f"dispatch: {e}", file=sys.stderr)
+            return 2
+    use_status = args.status_issue and cfg.status_issue
+    if args.status_issue and not cfg.status_issue:
+        print("dispatch: --status-issue needs status_issue in the config", file=sys.stderr)
         return 2
+    previous = status_memory(cfg, gh) if use_status else None
     with single_run(resolve(cfg.lock)) as acquired:
         if not acquired:
             print("dispatch: another run holds the lock; exiting", file=sys.stderr)
             return 0
-        state = dispatch(cfg, gh, Runner(cfg), False, args.full)
+        state = dispatch(cfg, gh, Runner(cfg), args.dry_run, args.full, previous=previous)
+    if args.state_out:
+        Path(args.state_out).write_text(json.dumps(state, indent=2) + "\n")
+    if use_status:
+        print("status issue: " + publish_status(cfg, gh, state, run_url()))
+    if args.dry_run:
+        print(json.dumps({"would_run": state["would_run"], "queue": state["queue"]}, indent=2))
     for job in state["ran"]:
         print(f"{job['repo']}#{job['issue']}: {job['outcome']} after {job['attempts']} attempt(s). {job['reason'].splitlines()[0] if job['reason'] else ''}")
     return 0

@@ -48,6 +48,8 @@ def open_linked_prs(issue: Issue, open_prs: Iterable[PullRequest], branch_prefix
     for pr in open_prs:
         if pr.repo != issue.repo:
             continue
+        if pr.draft and pr.head.startswith(branch_prefix):
+            continue
         if pr.number in numbers or issue.number in pr.closes() or pr.head.startswith(branch_prefix):
             linked.append(pr.number)
     return sorted(linked)
@@ -153,6 +155,12 @@ def parse_session(stdout: str, exit_code: int, timed_out: bool) -> Session:
     return Session(exit_code, timed_out, text, denials, stdout)
 
 
+def hit_usage_limit(session: Session, patterns: Iterable[str]) -> bool:
+    if session.exit_code == 0 or session.timed_out:
+        return False
+    return any(re.search(p, session.raw, re.I) for p in patterns)
+
+
 def blocked_action(session: Session, patterns: Iterable[str]) -> Optional[str]:
     if session.denials:
         d = session.denials[0]
@@ -239,6 +247,7 @@ class Outcome(str, Enum):
     PASSED = "passed"
     FAILED = "failed"
     BLOCKED = "blocked"
+    LIMITED = "limited"
 
 
 @dataclass(frozen=True)
@@ -254,4 +263,6 @@ def next_step(attempt: Attempt, attempt_no: int, max_retries: int) -> str:
         return "ready"
     if attempt.outcome == Outcome.BLOCKED:
         return "blocked"
+    if attempt.outcome == Outcome.LIMITED:
+        return "stop"
     return "retry" if attempt_no <= max_retries else "give_up"

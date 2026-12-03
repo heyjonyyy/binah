@@ -5,13 +5,16 @@ import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "fleet" / "dispatch"))
 
 import dispatch as d
+import kit
 import model as m
+import status
 
 REPO = "o/r"
 
@@ -21,8 +24,8 @@ def issue(number, labels=("ready",), created="2026-11-01T00:00:00Z", repo=REPO, 
                    created, f"https://x/{number}", tuple(linked), tuple(blockers))
 
 
-def pr(number, head="feature/x", base="main", body="", created="2026-12-01T00:00:00Z", sha="sha1", repo=REPO):
-    return m.PullRequest(repo, number, f"PR {number}", f"https://x/pull/{number}", "jesuisjony", True, base, head, sha,
+def pr(number, head="feature/x", base="main", body="", created="2026-12-01T00:00:00Z", sha="sha1", repo=REPO, draft=True):
+    return m.PullRequest(repo, number, f"PR {number}", f"https://x/pull/{number}", "jesuisjony", draft, base, head, sha,
                          created, created, body)
 
 
@@ -117,6 +120,9 @@ class FakeRunner:
         self.sha = sha
         self.prompts = []
 
+    def ensure_checkout(self, repo, checkout):
+        pass
+
     def workspace(self, checkout, branch, default):
         self.branch = branch
         return checkout
@@ -179,10 +185,12 @@ class Selection(unittest.TestCase):
             issue(6),
             issue(8),
             issue(9),
+            issue(10),
         ]
-        prs = [pr(90), pr(91, body="Closes #6"), pr(92, head="agent/8-issue-8")]
+        prs = [pr(90), pr(91, body="Closes #6"), pr(92, head="agent/8-issue-8", draft=False),
+               pr(93, head="agent/10-issue-10", body="Closes #10")]
         picked = [i.number for i in m.select(issues, prs, "agent/{issue}-{slug}")]
-        self.assertEqual(picked, [1, 9])
+        self.assertEqual(picked, [1, 9, 10])
 
     def test_linked_pr_that_is_closed_does_not_block(self):
         picked = m.select([issue(4, linked=(90,))], [], "agent/{issue}-{slug}")
@@ -439,6 +447,105 @@ class UnapprovedBypass(Base):
         self.gh.push_gate = None
         self.gh.latest_push_gate = lambda repo, branch: (_ for _ in ()).throw(d.NoGateWorkflow(repo))
         self.assertEqual(self.run_state()["unapproved_bypass"], [])
+
+
+class HostedRuns(Base):
+    def limited(self):
+        return m.parse_session("You've hit your session limit. Usage limit reached.", 1, False)
+
+    def test_usage_limit_stops_the_run_without_comments_labels_or_retries(self):
+        self.gh.issues_by_repo[REPO] = [issue(1), issue(2)]
+        self.cfg.data["max_jobs_per_run"] = 2
+        runner = FakeRunner(self.gh, [self.limited()], make_pr=False)
+        state = d.dispatch(self.cfg, self.gh, runner, False, False)
+        self.assertEqual([(j["issue"], j["outcome"]) for j in state["ran"]], [(1, "limited"), (2, "deferred")])
+        self.assertEqual(self.gh.calls, [])
+
+    def test_no_attempt_starts_without_room_in_the_run_budget(self):
+        self.gh.issues_by_repo[REPO] = [issue(1)]
+        self.cfg.data["run_budget_minutes"] = 30
+        state = d.dispatch(self.cfg, self.gh, FakeRunner(self.gh, []), False, False)
+        self.assertEqual(state["ran"][0]["outcome"], "deferred")
+        self.assertEqual(self.gh.calls, [])
+
+    def test_token_from_env_wins_over_the_file(self):
+        tmp = Path(self.tmp.name) / "token"
+        tmp.write_text("from-file")
+        with unittest.mock.patch.dict("os.environ", {"GH_TOKEN": "from-env"}):
+            self.assertEqual(d.scoped_env(str(tmp))["GH_TOKEN"], "from-env")
+        with unittest.mock.patch.dict("os.environ", {"GH_TOKEN": ""}):
+            self.assertEqual(d.scoped_env(str(tmp))["GH_TOKEN"], "from-file")
+
+    def test_agent_token_comes_from_agent_token_or_the_named_variable(self):
+        with unittest.mock.patch.dict("os.environ", {"AGENT_TOKEN": "", "CLAUDE_CODE_OAUTH_TOKEN": ""}):
+            with self.assertRaises(d.MissingToken):
+                d.agent_env("CLAUDE_CODE_OAUTH_TOKEN")
+            self.assertEqual(d.agent_env(None), {})
+        with unittest.mock.patch.dict("os.environ", {"AGENT_TOKEN": "grok", "XAI_API_KEY": ""}):
+            self.assertEqual(d.agent_env("XAI_API_KEY"), {"XAI_API_KEY": "grok"})
+
+
+class StatusIssue(unittest.TestCase):
+    def state(self, history=3):
+        return {"generated_at": "t", "mode": "run", "open_prs": [{}] * 4,
+                "unapproved_bypass": [{"repo": "o/r", "number": 5, "title": "x", "url": "u", "gate": "guard_only",
+                                       "failing": ["gate / guard"]}],
+                "queue": [{"repo": "o/r", "issue": 7, "title": "next", "url": "u7"}],
+                "decisions": [{"reason": "d"}], "history": [{"issue": i} for i in range(history)]}
+
+    def test_body_lists_sections_and_round_trips_memory(self):
+        body = status.render(self.state(), "https://run")
+        self.assertIn("## Unapproved bypass (1)", body)
+        self.assertIn("[r#5](u) x (gate: guard_only; failing: gate / guard)", body)
+        self.assertIn("## Queue (1)", body)
+        self.assertNotIn("## Blocked", body)
+        self.assertEqual(status.memory(body), {"decisions": [{"reason": "d"}], "history": [{"issue": i} for i in range(3)]})
+
+    def test_body_stays_under_the_issue_limit(self):
+        big = self.state(history=100)
+        big["history"] = [{"reason": "x" * 2000}] * 100
+        big["queue"] = [{"repo": "o/r", "issue": i, "title": "t" * 200, "url": "u"} for i in range(500)]
+        self.assertLess(len(status.render(big)), status.BODY_LIMIT)
+
+    def test_unreadable_memory_is_empty(self):
+        self.assertEqual(status.memory("no memory here"), {})
+        self.assertEqual(status.memory("<!-- memory -->\n```json\n{bad\n```"), {})
+
+
+class KitDrift(unittest.TestCase):
+    wanted = {kit.GATE_CALLER: "uses: x@v1\n    with:\n      setup: none\n", kit.AUTOMERGE_CALLER: "uses: y@v1\n"}
+    good = {kit.GATE_CALLER: "uses: x@v1\n    with:\n      setup: python\n", kit.AUTOMERGE_CALLER: "uses: y@v1\n",
+            kit.GUARD_PATHS: ".github/**\n", kit.AGENTS: "# A\n\n## Verify\n\n./scripts/verify.sh\n\n## Next\n"}
+
+    def test_matching_kit_with_its_own_setup_is_in_step(self):
+        self.assertEqual(kit.drift(self.good, self.wanted), [])
+
+    def test_each_kind_of_drift_is_named(self):
+        files = dict(self.good, **{kit.GATE_CALLER: "uses: x@main\n    with:\n      setup: none\n",
+                                   kit.AUTOMERGE_CALLER: None, kit.GUARD_PATHS: None,
+                                   kit.AGENTS: "## Verify\n\nnpm test\n\n## Other\n./scripts/verify.sh\n"})
+        problems = kit.drift(files, self.wanted)
+        self.assertEqual(len(problems), 4)
+        self.assertIn("differs", problems[0])
+
+    def test_reconcile_opens_updates_and_closes_once(self):
+        calls = []
+        def run(problems, existing, body=""):
+            return kit.reconcile("o/r", problems, lambda: existing, lambda n: body,
+                                 lambda b: calls.append(("create", b)) or "url", lambda n, b: calls.append(("edit", n)),
+                                 lambda n: calls.append(("close", n)), True)
+        self.assertEqual(run(["p"], None), "drift; opened url")
+        self.assertEqual(run(["p"], 3, kit.issue_body(["p"]) + "\n"), "drift; #3 already current")
+        self.assertEqual(run(["q"], 3, kit.issue_body(["p"])), "drift; updated #3")
+        self.assertEqual(run([], 3), "in step; closed #3")
+        self.assertEqual(run([], None), "in step")
+        self.assertEqual([c[0] for c in calls], ["create", "edit", "close"])
+
+    def test_templates_pin_v1(self):
+        wanted = kit.templates(ROOT)
+        self.assertIn("gate.yml@v1", wanted[kit.GATE_CALLER])
+        self.assertIn("binah-ref: v1", wanted[kit.GATE_CALLER])
+        self.assertIn("automerge.yml@v1", wanted[kit.AUTOMERGE_CALLER])
 
 
 class ScopedToken(unittest.TestCase):

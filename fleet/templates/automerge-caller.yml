@@ -10,4 +10,4 @@ permissions:
 
 jobs:
   automerge:
-    uses: jesuisjony/binah/.github/workflows/automerge.yml@main
+    uses: jesuisjony/binah/.github/workflows/automerge.yml@v1
