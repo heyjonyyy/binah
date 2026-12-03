@@ -97,7 +97,6 @@ check_skill_layout
 
 require_copy policy/author
 require_copy policy/branch-name.regex
-require_copy policy/forbidden-trailers
 require_copy scripts/lib/common.sh
 require_copy scripts/agent-preflight.sh
 require_copy scripts/check-branch-name.sh
@@ -107,8 +106,11 @@ require_copy scripts/check-secrets.sh
 require_copy scripts/check-guardrails-alone.sh
 require_copy scripts/check-agent-layout.sh
 require_copy scripts/handoff-check.sh
-require_copy .githooks/commit-msg
 require_copy .githooks/pre-push
+if [[ -f $target/.githooks/commit-msg ]] && grep -q strip_forbidden_trailers "$target/.githooks/commit-msg"; then
+  rm "$target/.githooks/commit-msg"
+fi
+rm -f "$target/policy/forbidden-trailers"
 copy_file "$src/skills/agent-preflight/SKILL.md" "$target/.agents/skills/agent-preflight/SKILL.md"
 if [[ -f $target/$old_preflight_skill ]]; then
   rm "$target/$old_preflight_skill"
