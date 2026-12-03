@@ -1,6 +1,6 @@
 # Fleet dispatcher
 
-A local dispatcher with no LLM in its own logic. Cron runs it on Jhonny's machine. It picks ready issues across the fleet, starts a coding agent on each, checks the result itself, and writes `state.json`. Only the agent sessions use a model.
+A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their own machine; scheduled and unattended runs are parked (see `fleet/LEARNINGS.md`). It picks ready issues across the fleet, starts a coding agent on each, checks the result itself, and writes `state.json`. Only the agent sessions use a model.
 
 ## What one run does
 
@@ -85,18 +85,6 @@ python3 fleet/dispatch/dispatch.py run --dry-run    # read only; print the plan 
 fleet/dispatch/sync-labels [--apply]
 python3 fleet/dispatch/dispatch.py verdict <owner/repo> <pr>   # what fleet/merge-guarded.sh decides
 ```
-
-## Cron
-
-Cron uses the machine's time zone. America/Argentina/Salta is UTC-3 all year, so 06:00 there is 09:00 UTC. Cron also starts with a short `PATH`, so set it to where `gh`, `claude`, `git` and `python3` live. `gh` and `claude` must be logged in for this user.
-
-```
-PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
-15 */2 * * * cd ~/binah && python3 fleet/dispatch/dispatch.py run >> ~/Library/Logs/binah-dispatch.log 2>&1
-0 6 * * * cd ~/binah && python3 fleet/dispatch/dispatch.py run --full >> ~/Library/Logs/binah-dispatch.log 2>&1
-```
-
-The second line assumes the machine runs on Salta time. On a UTC machine, use `0 9 * * *`. A run that starts while another holds the lock exits at once, so an overlap is harmless.
 
 ## state.json
 

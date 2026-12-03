@@ -2,6 +2,12 @@
 
 One entry per lesson, newest first. Each entry says what happened, the likely cause, and the fix.
 
+## 2026-12-03: scheduled/unattended dispatch parked; run manually for now
+
+- What happened: the next step was running the dispatcher in GitHub Actions on a schedule, with `CLAUDE_CODE_OAUTH_TOKEN` and a push-capable `DISPATCH_TOKEN` as binah secrets. The auto-mode classifier denied writing `dispatch.yml` and `drift.yml` as "Undermining Oversight". Jhonny stopped the work.
+- Likely cause: a scheduled workflow that starts an autonomous agent with stored credentials removes the person from each run.
+- Fix: scheduled/unattended dispatch parked; run manually for now (`python3 fleet/dispatch/dispatch.py run`). The hosted-run work (status issue, usage-limit stop, run budget, draft resume, drift check, `@v1` templates) is parked on branch `feat/dispatch-actions` with no PR.
+
 ## 2026-12-03: stacked PR #21 merged into an already merged branch
 
 - What happened: #20 (head `feat/fleet-kit`) merged into `main`. 18 seconds later #21, stacked on #20, merged into `feat/fleet-kit`. Its changes never reached `main`. The step 0 preflight of the next task caught it, and #22 replayed #21 onto `main`.
