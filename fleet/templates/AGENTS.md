@@ -27,6 +27,6 @@ Jhonny decides these: CI and workflow files, deploys and infrastructure, secrets
 
 ## Git
 
-- Branch names match `^(feat|fix|hotfix|chore|docs|refactor|test|release)/[a-z0-9][a-z0-9-]*$`.
+- Branch names match `^(feat|fix|hotfix|chore|docs|refactor|test|release|agent)/[a-z0-9][a-z0-9-]*$`.
 - Agent commits carry an AI co-author trailer, so agent work stays distinguishable from Jhonny's own commits.
 - PRs open as draft; never merge.
