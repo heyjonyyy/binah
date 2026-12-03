@@ -46,6 +46,7 @@ DEFAULTS = {
     "labels": "fleet/labels.json",
     "red_main_title": "main is red",
     "stuck_days": 3,
+    "token_file": "~/.config/binah/dispatch-token",
 }
 
 
@@ -92,6 +93,26 @@ class GhError(RuntimeError):
 
 class NoGateWorkflow(GhError):
     pass
+
+
+class MissingToken(RuntimeError):
+    pass
+
+
+def scoped_env(token_file: str) -> dict:
+    path = resolve(token_file)
+    token = path.read_text().strip() if path.is_file() else ""
+    if not token:
+        raise MissingToken(f"no dispatcher token in {path}; a live run uses only the scoped token, never the default gh login")
+    return {
+        "GH_TOKEN": token,
+        "GITHUB_TOKEN": token,
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "credential.https://github.com.helper",
+        "GIT_CONFIG_VALUE_0": "",
+        "GIT_CONFIG_KEY_1": "credential.https://github.com.helper",
+        "GIT_CONFIG_VALUE_1": "!gh auth git-credential",
+    }
 
 
 class Gh:
@@ -584,6 +605,11 @@ def main(argv: Optional[list] = None) -> int:
     if args.dry_run:
         print(json.dumps(dispatch(cfg, gh, Runner(cfg), True, args.full), indent=2))
         return 0
+    try:
+        os.environ.update(scoped_env(cfg.token_file))
+    except MissingToken as e:
+        print(f"dispatch: {e}", file=sys.stderr)
+        return 2
     with single_run(resolve(cfg.lock)) as acquired:
         if not acquired:
             print("dispatch: another run holds the lock; exiting", file=sys.stderr)

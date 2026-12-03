@@ -399,6 +399,28 @@ class State(Base):
                 self.assertFalse(second)
 
 
+class ScopedToken(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.config = self.tmp / "config.json"
+        self.config.write_text(json.dumps({"repos": [], "token_file": str(self.tmp / "token"),
+                                           "lock": str(self.tmp / "lock"), "state": str(self.tmp / "state.json")}))
+
+    def test_live_run_without_a_token_refuses_and_writes_nothing(self):
+        self.assertEqual(d.main(["run", "--config", str(self.config)]), 2)
+        self.assertFalse((self.tmp / "state.json").exists())
+        self.assertFalse((self.tmp / "lock").exists())
+
+    def test_token_reaches_gh_and_replaces_the_git_credential_helper(self):
+        (self.tmp / "token").write_text("t0ken\n")
+        env = d.scoped_env(str(self.tmp / "token"))
+        self.assertEqual(env["GH_TOKEN"], "t0ken")
+        keys = [env[f"GIT_CONFIG_KEY_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))]
+        values = [env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))]
+        self.assertEqual(set(keys), {"credential.https://github.com.helper"})
+        self.assertEqual(values, ["", "!gh auth git-credential"])
+
+
 class Labels(unittest.TestCase):
     def test_plan_creates_missing_and_updates_changed_only(self):
         wanted = [{"name": "p1", "color": "b60205", "description": "Do first"},
