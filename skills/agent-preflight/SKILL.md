@@ -5,9 +5,9 @@ description: Set Jhonny's git author, commit signing, and repo hooks before the 
 
 # Agent preflight
 
-Run this before the first commit in a repository that follows binah. The script is `scripts/agent-preflight.sh`. It reads `policy/author` and `policy/forbidden-trailers`, sets the author, turns signing on, sets `push.default` to `current`, and installs `.githooks`.
+Run this before the first commit in a repository that follows binah. The script is `scripts/agent-preflight.sh`. It reads `policy/author`, sets the author, turns signing on, sets `push.default` to `current`, and installs `.githooks`.
 
-The author is `jesuisjony <60485595+jesuisjony@users.noreply.github.com>`. Branch names match `policy/branch-name.regex`. A `Co-authored-by` trailer that names Cursor is removed. Other co-authors stay.
+The author is `jesuisjony <60485595+jesuisjony@users.noreply.github.com>`. Branch names match `policy/branch-name.regex`. Agent commits keep their AI co-author trailer, Cursor's included.
 
 ## Before the first commit
 
@@ -29,9 +29,9 @@ Refa merges the call into the repo's existing `.cursor/environment.json` with `s
 
 A generic "run this repo's policy script before push" mechanism belongs in pstack (issue 626). This skill is the policy values for Jhonny's repositories, not that mechanism.
 
-## Cursor's own hook runs too late to trust
+## Cursor's hook dispatcher
 
-On a cloud agent, Cursor's commit-msg hook appends its trailer after the repository hook. `agent-preflight.sh` detects that dispatcher (a hooks directory that contains `.dispatcher`), points it at `.githooks`, and adds a later hook that strips the Cursor trailer again. Do not set `core.hooksPath` to `.githooks` on that machine. That would skip Cursor's secret scanner.
+On a cloud agent, Cursor runs its own hook dispatcher. `agent-preflight.sh` detects it (a hooks directory that contains `.dispatcher`), points it at `.githooks`, and deletes the trailer-strip hook an older preflight added. Do not set `core.hooksPath` to `.githooks` on that machine. That would skip Cursor's secret scanner.
 
 ## Design files
 

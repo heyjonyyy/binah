@@ -1,6 +1,6 @@
 # Cursor cloud environments (agents, Bugbot)
 
-- Last verified: 2026-10-20 for the environment install and start commands. Dashboard steps last checked 2026-10-13. Cloud agents still add a Cursor co-author trailer with no off switch.
+- Last verified: 2026-10-20 for the environment install and start commands. Dashboard steps last checked 2026-10-13. Cloud agents add a Cursor co-author trailer. It stays, because agent commits carry an AI co-author trailer (rules.md).
 - Docs to watch: https://cursor.com/docs/cloud-agent and https://cursor.com/docs/cloud-agent/settings
 
 ## What it's for
@@ -23,7 +23,7 @@ The install command becomes `bash scripts/agent-preflight.sh && <existing instal
 
 Cursor bakes `install` into the environment snapshot. An agent that boots from that snapshot does not run `install` again. `start` runs on every boot, and nothing waits for it, so a commit can land before `start` finishes. The agent still runs `bash scripts/agent-preflight.sh` before the first commit. See `skills/agent-preflight/SKILL.md`.
 
-The script sets the author from `policy/author`, turns on SSH commit signing from `SSH_SIGNING_KEY_BASE64`, and installs `.githooks`. On a cloud agent it leaves Cursor's hook dispatcher in place and adds a later hook that strips a Cursor `Co-authored-by` trailer. It does not point `core.hooksPath` at `.githooks` when that dispatcher is present.
+The script sets the author from `policy/author`, turns on SSH commit signing from `SSH_SIGNING_KEY_BASE64`, and installs `.githooks`. On a cloud agent it leaves Cursor's hook dispatcher in place, points it at `.githooks`, and deletes the trailer-strip hook an older preflight added. It does not point `core.hooksPath` at `.githooks` when that dispatcher is present.
 
 ## What the bot can automate
 | Task | Connector |
@@ -48,11 +48,11 @@ The script sets the author from `policy/author`, turns on SSH commit signing fro
 Agent key separate from personal GPG; network allowlist; hooks deny secret reads; no production credentials in the environment.
 
 ## How to verify it works
-Preflight run: setup script exits 0, commit shows Verified, author jesuisjony, no Cursor trailer, branch renamed to a valid prefix.
+Preflight run: setup script exits 0, commit shows Verified, author jesuisjony, Cursor co-author trailer present, branch renamed to a valid prefix.
 
 ## Recurring checks
 | Check | Cadence |
 |---|---|
-| Agent commits Verified and trailer-free (`hygiene`) | weekly |
+| Agent commits Verified, owner-authored and with an AI co-author trailer (`hygiene`) | weekly |
 | Snapshot still builds (deps changed) | monthly |
 | `cursor` key still registered | monthly |

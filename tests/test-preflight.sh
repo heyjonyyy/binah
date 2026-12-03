@@ -14,9 +14,8 @@ seed() {
   cp "$root/scripts/lib/common.sh" "$repo/scripts/lib/"
   cp "$root/scripts/agent-preflight.sh" "$repo/scripts/"
   cp "$root/policy/author" "$repo/policy/"
-  cp "$root/policy/forbidden-trailers" "$repo/policy/"
-  cp "$root/.githooks/commit-msg" "$repo/.githooks/"
-  chmod +x "$repo/scripts/agent-preflight.sh" "$repo/.githooks/commit-msg"
+  cp "$root/.githooks/pre-push" "$repo/.githooks/"
+  chmod +x "$repo/scripts/agent-preflight.sh" "$repo/.githooks/pre-push"
   git init -q "$repo"
 }
 
@@ -74,7 +73,6 @@ if [[ $(git -C "$tmp/repo" cat-file commit HEAD | grep -c '^gpgsig ') -ne 1 ]]; 
   exit 1
 fi
 
-# Cursor appends the trailer after the repo hook. The late hook removes it.
 seed "$tmp/cursor-repo"
 disp=$tmp/dispatcher
 mkdir -p "$disp"
@@ -96,23 +94,29 @@ cat >"$disp/commit-msg.cursor.co-author" <<'EOF'
 #!/usr/bin/env bash
 printf '\nCo-authored-by: Cursor <cursoragent@cursor.com>\n' >> "$1"
 EOF
-chmod +x "$disp/commit-msg" "$disp/commit-msg.cursor.co-author"
+cat >"$disp/commit-msg.cursor.z-strip-cursor-trailer" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+exec "$root/.githooks/commit-msg" "$1"
+EOF
+chmod +x "$disp/commit-msg" "$disp/commit-msg.cursor.co-author" "$disp/commit-msg.cursor.z-strip-cursor-trailer"
 git -C "$tmp/cursor-repo" config core.hooksPath "$disp"
 (cd "$tmp/cursor-repo" && bash scripts/agent-preflight.sh >/dev/null)
 if [[ $(git -C "$tmp/cursor-repo" config --get core.hooksPath) != "$disp" ]]; then
   printf 'preflight replaced the Cursor hooks path\n' >&2
   exit 1
 fi
-if [[ ! -x $disp/commit-msg.cursor.z-strip-cursor-trailer ]]; then
-  printf 'late strip hook was not installed\n' >&2
+if [[ -e $disp/commit-msg.cursor.z-strip-cursor-trailer ]]; then
+  printf 'preflight left the old trailer-strip hook in place\n' >&2
   exit 1
 fi
 echo b >"$tmp/cursor-repo/b"
 git -C "$tmp/cursor-repo" add b
-git -C "$tmp/cursor-repo" commit -q -m 'keep human trailers'
+git -C "$tmp/cursor-repo" commit -q -m 'keep the AI trailer'
 body=$(git -C "$tmp/cursor-repo" log -1 --format=%B)
-if printf '%s\n' "$body" | grep -E -q 'Co-authored-by:.*[Cc]ursor'; then
-  printf 'Cursor trailer survived preflight:\n%s\n' "$body" >&2
+if ! printf '%s\n' "$body" | grep -q '^Co-authored-by: Cursor <cursoragent@cursor.com>$'; then
+  printf 'the Cursor co-author trailer was dropped:\n%s\n' "$body" >&2
   exit 1
 fi
 
