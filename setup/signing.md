@@ -7,7 +7,7 @@
 Every commit on a repo that requires signed commits shows **Verified** on GitHub. Each actor has its own key, so revoking one never breaks the others.
 
 ## Prerequisites
-GitHub account `heyjonyyy` with 2FA. Author identity for every actor: `heyjonyyy <60485595+heyjonyyy@users.noreply.github.com>`.
+GitHub account `jesuisjony` with 2FA. Author identity for every actor: `jesuisjony <60485595+jesuisjony@users.noreply.github.com>`.
 
 ## Actors and keys
 | Actor | Key | GitHub key title | Where the private half lives |

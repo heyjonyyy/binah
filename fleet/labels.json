@@ -1,0 +1,10 @@
+[
+  {"name": "p1", "color": "b60205", "description": "Do first"},
+  {"name": "p2", "color": "d93f0b", "description": "Do next"},
+  {"name": "p3", "color": "fbca04", "description": "Do when there is time"},
+  {"name": "tier-a", "color": "5319e7", "description": "Needs a decision from Jhonny"},
+  {"name": "tier-b", "color": "c5def5", "description": "The agent decides and records the decision"},
+  {"name": "ready", "color": "0e8a16", "description": "Fully specified and ready to start"},
+  {"name": "blocked", "color": "24292f", "description": "Waiting on another issue or a decision"},
+  {"name": "pstack-upstream", "color": "1d76db", "description": "The fix belongs upstream in pstack"}
+]

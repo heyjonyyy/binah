@@ -29,7 +29,7 @@ A generic "review before ready" gate belongs in pstack. This routine is the chec
 
 ## Open Bugbot threads
 
-The owning agent resolves each Bugbot thread after it records a decision. When it leaves a thread open, the environment maintainer finishes the job, in repos owned by `heyjonyyy` only. Skip this section for every other owner, `bestfriendfinance` included.
+The owning agent resolves each Bugbot thread after it records a decision. When it leaves a thread open, the environment maintainer finishes the job, in repos owned by `jesuisjony` only. Skip this section for every other owner, `bestfriendfinance` included.
 
 For each open pull request, list the unresolved Bugbot review threads.
 
