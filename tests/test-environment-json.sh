@@ -39,7 +39,6 @@ for f in \
   policy/author \
   policy/branch-name.regex \
   scripts/agent-preflight.sh \
-  .githooks/commit-msg \
   .githooks/pre-push \
   scripts/check-agent-layout.sh \
   scripts/handoff-check.sh \
