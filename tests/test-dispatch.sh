@@ -40,12 +40,14 @@ guarded() {
   printf '{"number":5,"state":"OPEN","isDraft":false,"baseRefName":"%s","headRefOid":"abc123","url":"u"}\n' "$base" >"$dir/pr.json"
   printf '%s\n' "$checks" >"$dir/checks.json"
   echo 1 >"$dir/checks.exit"
-  if FAKE_GH=$dir PATH="$tmp/bin:$PATH" bash "$root/fleet/merge-guarded.sh" o/r 5 >"$dir/out" 2>&1; then
+  if BINAH_APPROVALS=$dir/approvals.jsonl FAKE_GH=$dir PATH="$tmp/bin:$PATH" bash "$root/fleet/merge-guarded.sh" o/r 5 >"$dir/out" 2>&1; then
     [[ $want == merge ]] || { die "merge-guarded should refuse: $name"; cat "$dir/out" >&2; }
     grep -qF -- 'pr merge 5 -R o/r --squash --admin --match-head-commit abc123' "$dir/merged" || die "merge-guarded merged $name without the expected command"
+    grep -qF '"repo": "o/r", "pr": 5, "head_sha": "abc123"' "$dir/approvals.jsonl" || die "merge-guarded did not record the ok for $name"
   else
     [[ $want == refuse ]] || { die "merge-guarded should merge: $name"; cat "$dir/out" >&2; }
     [[ ! -e $dir/merged ]] || die "merge-guarded called gh pr merge while refusing: $name"
+    [[ ! -e $dir/approvals.jsonl ]] || die "merge-guarded recorded an ok while refusing: $name"
     grep -q 'refusing to merge o/r#5' "$dir/out" || die "merge-guarded did not explain the refusal: $name"
   fi
 }

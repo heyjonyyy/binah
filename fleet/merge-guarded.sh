@@ -27,5 +27,6 @@ if [[ $status -ne 0 ]]; then
 fi
 
 head=$(jq -r '.head_sha' <<<"$verdict")
+python3 "$here/dispatch/dispatch.py" record-ok "$repo" "$pr" "$head"
 printf 'merge-guarded: only guard is red on %s#%s; merging %s with admin bypass\n' "$repo" "$pr" "$head"
 "$gh" pr merge "$pr" -R "$repo" --squash --admin --match-head-commit "$head"

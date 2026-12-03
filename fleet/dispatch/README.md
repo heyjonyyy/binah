@@ -41,6 +41,7 @@ A local dispatcher with no LLM in its own logic. Cron runs it on Jhonny's machin
 | `trailer_pattern` | Claude, Cursor, Grok and other AI names | A commit without a match fails the attempt |
 | `blocked_patterns` | classifier and permission denial text | Output lines that mean an action was blocked |
 | `token_file` | `~/.config/binah/dispatch-token` | The scoped token. A live run refuses to start without it. |
+| `approvals` | `~/.local/state/binah/approvals.jsonl` | "ok #N" records written by `fleet/merge-guarded.sh`. `BINAH_APPROVALS` overrides it. |
 
 To switch to another agent, such as Grok Build, change `agent_command`, `review_command` and, if its denial messages differ, `blocked_patterns`. The dispatcher reads Claude Code's `stream-json` result for `permission_denials`. For any other output it falls back to `blocked_patterns` and the review's `PASS` or `FAIL` line.
 
@@ -62,6 +63,12 @@ Create a fine-grained personal access token for `jesuisjony`. Give it access onl
 | Commit statuses | Read | PR check results |
 
 Leave every other permission at No access. Administration, Secrets, Variables and Workflows stay off. Without Workflows, a job cannot change `.github/workflows`. `fleet/merge-guarded.sh` does not use this token, because it runs on Jhonny's "ok #N" with Jhonny's own login.
+
+## Unapproved bypass
+
+Before `fleet/merge-guarded.sh` merges, it appends a record with the repo, PR number and head commit to `approvals`. On every run, the dispatcher checks each PR merged into a default branch in the last 24 hours. If the PR's gate was not green and no record matches its repo, number and head commit, the PR goes into `unapproved_bypass` with who merged it and which checks failed. Repos with no `gate` workflow are skipped, and `repos_without_gate` lists them.
+
+An admin merge made in the GitHub web page, or with `gh pr merge --admin` directly, shows up here, as it should. The record file is local and not tamper-proof. The agent settings deny the agent sessions any command that names `merge-guarded` or `record-ok` and any edit under `~/.local/state/binah/`, but like the other deny rules, this stops mistakes, not a determined workaround.
 
 ## Agent settings
 
@@ -109,6 +116,7 @@ The only file Cat reads. It is rewritten after every run and is gitignored.
 | `stuck_over_3_days` | Open PRs created more than 3 days ago |
 | `base_merged_or_deleted` | Open PRs whose base branch was merged or deleted |
 | `unlabeled_issues` | Open issues with no labels |
+| `unapproved_bypass` | PRs merged into a default branch in the last 24 hours with a gate that was not green and no matching "ok #N" record |
 | `main_red` | Repos whose latest `gate` run on the default branch failed |
 | `repos_without_gate` | Repos with no `gate` workflow yet |
 | `decisions` | Blocked actions and other decisions, newest last |

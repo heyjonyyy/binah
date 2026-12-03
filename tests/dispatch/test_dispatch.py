@@ -42,6 +42,7 @@ class FakeGh:
         self.branches = {"main"}
         self.merged_heads = {}
         self.label_sets = {REPO: []}
+        self.merged = {}
 
     def default_branch(self, repo):
         return "main"
@@ -56,7 +57,7 @@ class FakeGh:
         return self.head_prs.get(branch)
 
     def merged_since(self, repo, since):
-        return []
+        return list(self.merged.get(repo, []))
 
     def checks(self, repo, number):
         return self.checks_by_pr.get(number, [])
@@ -397,6 +398,47 @@ class State(Base):
             with d.single_run(lock) as second:
                 self.assertTrue(first)
                 self.assertFalse(second)
+
+
+class UnapprovedBypass(Base):
+    def merged(self, number, base="main", sha="h1"):
+        return {"number": number, "title": f"PR {number}", "url": "u", "mergedAt": "2026-12-03T10:00:00Z",
+                "mergedBy": {"login": "jesuisjony"}, "baseRefName": base, "headRefOid": sha, "author": {"login": "a"}}
+
+    def run_state(self, oks=()):
+        path = self.base / "approvals.jsonl"
+        for repo, number, sha in oks:
+            d.record_ok(path, repo, number, sha, "2026-12-03T09:00:00Z")
+        self.cfg.data["approvals"] = str(path)
+        return d.dispatch(self.cfg, self.gh, FakeRunner(self.gh, []), True, False,
+                          now=dt.datetime(2026, 12, 3, 12, tzinfo=dt.timezone.utc))
+
+    def setUp(self):
+        super().setUp()
+        self.gh.merged[REPO] = [self.merged(20), self.merged(21), self.merged(22), self.merged(23, base="feat/x"),
+                                self.merged(24, sha="h2")]
+        self.gh.checks_by_pr = {
+            20: checks(verify="pass", guard="pass", approval="pass", gate="pass"),
+            21: checks(verify="pass", guard="fail", approval="pass", gate="fail"),
+            22: checks(verify="fail", guard="pass", approval="pass", gate="fail"),
+            23: checks(verify="fail", guard="fail", approval="pass", gate="fail"),
+            24: checks(verify="pass", guard="fail", approval="pass", gate="fail"),
+        }
+
+    def test_non_green_merges_to_main_without_an_ok_are_flagged(self):
+        state = self.run_state()
+        self.assertEqual([(e["number"], e["gate"]) for e in state["unapproved_bypass"]],
+                         [(21, "guard_only"), (22, "broken"), (24, "guard_only")])
+        self.assertEqual(state["unapproved_bypass"][0]["merged_by"], "jesuisjony")
+
+    def test_an_ok_counts_only_for_the_same_head_commit(self):
+        state = self.run_state(oks=[(REPO, 21, "h1"), (REPO, 24, "h1")])
+        self.assertEqual([e["number"] for e in state["unapproved_bypass"]], [22, 24])
+
+    def test_repo_without_gate_is_not_flagged(self):
+        self.gh.push_gate = None
+        self.gh.latest_push_gate = lambda repo, branch: (_ for _ in ()).throw(d.NoGateWorkflow(repo))
+        self.assertEqual(self.run_state()["unapproved_bypass"], [])
 
 
 class ScopedToken(unittest.TestCase):

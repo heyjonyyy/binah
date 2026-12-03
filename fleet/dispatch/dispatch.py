@@ -47,6 +47,7 @@ DEFAULTS = {
     "red_main_title": "main is red",
     "stuck_days": 3,
     "token_file": "~/.config/binah/dispatch-token",
+    "approvals": "~/.local/state/binah/approvals.jsonl",
 }
 
 
@@ -182,7 +183,7 @@ class Gh:
     def merged_since(self, repo: str, since: str) -> list:
         return self.json(
             "pr", "list", "-R", repo, "--state", "merged", "--search", f"merged:>={since}",
-            "--json", "number,title,url,mergedAt,author",
+            "--json", "number,title,url,mergedAt,author,mergedBy,baseRefName,headRefOid",
         ) or []
 
     def checks(self, repo: str, number: int) -> list:
@@ -484,6 +485,42 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
     return state
 
 
+def approvals_path(cfg: Config) -> Path:
+    return resolve(os.environ.get("BINAH_APPROVALS") or cfg.approvals)
+
+
+def record_ok(path: Path, repo: str, number: int, head_sha: str, now: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"repo": repo, "pr": number, "head_sha": head_sha, "at": now}) + "\n")
+
+
+def load_oks(path: Path) -> set:
+    if not path.exists():
+        return set()
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return {(r["repo"], r["pr"], r["head_sha"]) for r in rows}
+
+
+def unapproved_bypasses(gh: Gh, merged: list, defaults: dict, no_gate: list, oks: set) -> tuple:
+    found, errors = [], []
+    for r in merged:
+        repo = r["repo"]
+        if repo in no_gate or r.get("baseRefName") != defaults.get(repo):
+            continue
+        try:
+            verdict, failing = m.gate_verdict(gh.checks(repo, r["number"]))
+        except GhError as e:
+            errors.append(str(e))
+            continue
+        if verdict == m.GateVerdict.GREEN or (repo, r["number"], r.get("headRefOid")) in oks:
+            continue
+        found.append({"repo": repo, "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""),
+                      "merged_at": r.get("mergedAt", ""), "merged_by": (r.get("mergedBy") or {}).get("login", ""),
+                      "head_sha": r.get("headRefOid", ""), "gate": verdict.value, "failing": failing})
+    return found, errors
+
+
 @contextlib.contextmanager
 def single_run(lock_path: Path):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -532,7 +569,9 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
     state = build_state(cfg, gh, issues, prs, defaults, ran, queue if dry_run else queue[len(batch):],
                         red_main, previous, decisions, "dry-run" if dry_run else ("full" if full else "run"), now)
     state["repos_without_gate"] = no_gate
-    state["errors"] = errors + state["errors"]
+    state["unapproved_bypass"], bypass_errors = unapproved_bypasses(gh, state["merged_last_24h"], defaults, no_gate,
+                                                                    load_oks(approvals_path(cfg)))
+    state["errors"] = errors + state["errors"] + bypass_errors
     if dry_run:
         state["would_run"] = state["queue"][: len(batch)]
     else:
@@ -592,6 +631,10 @@ def main(argv: Optional[list] = None) -> int:
     verdict = sub.add_parser("verdict", help="print whether merge-guarded may merge a PR")
     verdict.add_argument("repo")
     verdict.add_argument("pr", type=int)
+    record = sub.add_parser("record-ok", help="record Jhonny's ok for a PR head before merge-guarded merges it")
+    record.add_argument("repo")
+    record.add_argument("pr", type=int)
+    record.add_argument("head_sha")
     args = parser.parse_args(argv)
     gh = Gh(os.environ.get("BINAH_GH", "gh"))
 
@@ -599,6 +642,9 @@ def main(argv: Optional[list] = None) -> int:
         result = merge_verdict(gh, args.repo, args.pr)
         print(json.dumps(result))
         return 0 if result["allowed"] else 3
+    if args.cmd == "record-ok":
+        record_ok(approvals_path(Config.load(None)), args.repo, args.pr, args.head_sha, now_iso())
+        return 0
     cfg = Config.load(args.config)
     if args.cmd == "sync-labels":
         return sync_labels(cfg, gh, args.apply)
