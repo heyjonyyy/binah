@@ -1,0 +1,145 @@
+name: gate
+
+on:
+  workflow_call:
+    inputs:
+      setup:
+        description: "Toolchain for scripts/verify.sh: none, node-pnpm, bun, python, rust"
+        type: string
+        default: none
+      approver:
+        description: "GitHub login whose authorship or approval passes the approval job"
+        type: string
+        default: jesuisjony
+      binah-ref:
+        description: "binah ref that supplies the guard and approval scripts"
+        type: string
+        default: main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check setup input
+        env:
+          SETUP: ${{ inputs.setup }}
+        run: |
+          case $SETUP in
+            none | node-pnpm | bun | python | rust) ;;
+            *)
+              printf 'verify: unknown setup "%s"; use none, node-pnpm, bun, python or rust\n' "$SETUP" >&2
+              exit 1
+              ;;
+          esac
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: inputs.setup == 'node-pnpm'
+        uses: pnpm/action-setup@v6
+      - if: inputs.setup == 'node-pnpm'
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - if: inputs.setup == 'bun'
+        uses: oven-sh/setup-bun@v2
+      - if: inputs.setup == 'python'
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+      - if: inputs.setup == 'rust'
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run scripts/verify.sh
+        run: |
+          if [[ ! -f scripts/verify.sh ]]; then
+            printf 'verify: scripts/verify.sh is missing; add it as the one check command\n' >&2
+            exit 1
+          fi
+          bash ./scripts/verify.sh
+
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: jesuisjony/binah
+          ref: ${{ inputs.binah-ref }}
+          path: .binah
+          persist-credentials: false
+      - name: Check guarded paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z $PR ]]; then
+            printf 'guard: runs only on pull_request and pull_request_review events\n' >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' >"$RUNNER_TEMP/changed"
+          fetch() {
+            if ! gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$REPO/contents/.github/guard-paths?ref=$1" >"$2" 2>"$RUNNER_TEMP/err"; then
+              if grep -q 'HTTP 404' "$RUNNER_TEMP/err"; then
+                : >"$2"
+              else
+                cat "$RUNNER_TEMP/err" >&2
+                exit 1
+              fi
+            fi
+          }
+          fetch "$BASE_SHA" "$RUNNER_TEMP/base-paths"
+          fetch "$HEAD_SHA" "$RUNNER_TEMP/head-paths"
+          bash .binah/.github/gate/guard.sh "$RUNNER_TEMP/changed" "$RUNNER_TEMP/base-paths" "$RUNNER_TEMP/head-paths"
+
+  approval:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: jesuisjony/binah
+          ref: ${{ inputs.binah-ref }}
+          path: .binah
+          persist-credentials: false
+      - name: Check approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          APPROVER: ${{ inputs.approver }}
+        run: |
+          set -euo pipefail
+          if [[ -z $PR ]]; then
+            printf 'approval: runs only on pull_request and pull_request_review events\n' >&2
+            exit 1
+          fi
+          gh api --paginate "repos/$REPO/pulls/$PR/reviews" --jq '.[]' | jq -s . >"$RUNNER_TEMP/reviews.json"
+          bash .binah/.github/gate/approval.sh "$AUTHOR" "$APPROVER" "$HEAD_SHA" "$RUNNER_TEMP/reviews.json"
+
+  gate:
+    if: always()
+    needs: [verify, guard, approval]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require all three jobs
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          GUARD: ${{ needs.guard.result }}
+          APPROVAL: ${{ needs.approval.result }}
+        run: |
+          printf 'verify=%s guard=%s approval=%s\n' "$VERIFY" "$GUARD" "$APPROVAL"
+          [[ $VERIFY == success && $GUARD == success && $APPROVAL == success ]]
