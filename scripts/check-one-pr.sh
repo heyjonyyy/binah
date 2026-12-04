@@ -5,7 +5,7 @@
 # The check reads origin/<default>:policy/backlog-recovery, never the pull's
 # head or a base the pull chose. A missing file or a failed read counts as not
 # listed.
-# Adding a number is Tier A. The label approach was dropped because agents
+# The label approach was dropped because agents
 # hold Jhonny's credentials. Keep-current and restack are not pull requests
 # and do not trip this.
 # Fails when stack depth is over 2, or this pull is the 6th or later open

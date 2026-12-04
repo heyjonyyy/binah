@@ -22,9 +22,4 @@ assignees: ''
 - [ ] p2
 - [ ] p3
 
-## Tier
-
-- [ ] tier-a
-- [ ] tier-b
-
 ## Blocked by

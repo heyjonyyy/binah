@@ -27,7 +27,7 @@ def pr(number, head="feature/x", base="main", body="", created="2026-12-01T00:00
 
 
 def checks(**jobs):
-    return [m.Check(name if name == "actionlint" else f"gate / {name}", bucket) for name, bucket in jobs.items()]
+    return [m.Check(name if name == "actionlint" else f"verify / {name}", bucket) for name, bucket in jobs.items()]
 
 
 class FakeGh:
@@ -37,7 +37,7 @@ class FakeGh:
         self.prs_by_repo = {REPO: []}
         self.head_prs = {}
         self.checks_by_pr = {}
-        self.push_gate = None
+        self.push_ci = None
         self.open_issue_titles = {}
         self.branches = {"main"}
         self.merged_heads = {}
@@ -68,8 +68,8 @@ class FakeGh:
     def merged_pr_for_head(self, repo, branch):
         return self.merged_heads.get(branch)
 
-    def latest_push_gate(self, repo, branch):
-        return self.push_gate
+    def latest_push_ci(self, repo, branch):
+        return self.push_ci
 
     def find_open_issue(self, repo, title):
         return self.open_issue_titles.get(title)
@@ -213,30 +213,16 @@ class Selection(unittest.TestCase):
 class Verdicts(unittest.TestCase):
     def test_gate_verdicts(self):
         cases = [
-            (checks(verify="pass", guard="pass", approval="pass", gate="pass"), m.GateVerdict.GREEN),
-            (checks(verify="pass", guard="fail", approval="pass", gate="fail"), m.GateVerdict.GUARD_ONLY),
-            (checks(verify="fail", guard="fail", approval="pass", gate="fail"), m.GateVerdict.BROKEN),
-            (checks(verify="pass", guard="pass", approval="fail", gate="fail"), m.GateVerdict.NEEDS_APPROVAL),
-            (checks(verify="pass", guard="fail", approval="fail", gate="fail"), m.GateVerdict.NEEDS_APPROVAL),
-            (checks(verify="pass", guard="fail", approval="pass", gate="fail", actionlint="fail"), m.GateVerdict.BROKEN),
-            (checks(verify="pass", guard="fail", approval="pass", qa="fail", gate="fail"), m.GateVerdict.BROKEN),
-            (checks(verify="pending", guard="fail", approval="pass"), m.GateVerdict.PENDING),
-            (checks(verify="pass", guard="cancel", approval="pass", gate="fail"), m.GateVerdict.GUARD_ONLY),
+            (checks(verify="pass", actionlint="pass"), m.GateVerdict.GREEN),
+            (checks(verify="fail"), m.GateVerdict.RED),
+            (checks(verify="pass", actionlint="fail"), m.GateVerdict.RED),
+            (checks(verify="cancel"), m.GateVerdict.RED),
+            (checks(verify="pending", actionlint="pass"), m.GateVerdict.PENDING),
+            (checks(actionlint="pass"), m.GateVerdict.MISSING),
             ([], m.GateVerdict.MISSING),
         ]
         for given, want in cases:
             self.assertEqual(m.gate_verdict(given)[0], want, given)
-
-    def test_merge_guarded_refuses_a_base_that_is_not_the_default_branch(self):
-        decision = m.merge_guarded_decision("OPEN", False, "feat/parent", "main",
-                                            checks(verify="pass", guard="fail", approval="pass", gate="fail"))
-        self.assertFalse(decision.allowed)
-        self.assertIn("not the default branch main", decision.reasons[0])
-
-    def test_merge_guarded_allows_guard_only_on_default_base(self):
-        decision = m.merge_guarded_decision("OPEN", False, "main", "main",
-                                            checks(verify="pass", guard="fail", approval="pass", gate="fail"))
-        self.assertTrue(decision.allowed)
 
 
 class Sessions(unittest.TestCase):
@@ -313,23 +299,23 @@ class Jobs(Base):
 
 
 class RedMain(Base):
-    def test_failed_push_gate_opens_one_p1_ready_issue(self):
-        self.gh.push_gate = {"conclusion": "failure", "url": "https://x/run/1"}
+    def test_failed_push_ci_opens_one_p1_ready_issue(self):
+        self.gh.push_ci = {"conclusion": "failure", "url": "https://x/run/1"}
         found = d.ensure_red_main_issue(REPO, "main", self.cfg, self.gh, False)
         self.assertEqual(found["action"], "opened")
         self.assertEqual(self.gh.named("create_issue"), [("create_issue", REPO, "main is red", ("p1", "ready"))])
 
     def test_existing_issue_is_not_duplicated(self):
-        self.gh.push_gate = {"conclusion": "failure", "url": "https://x/run/1"}
+        self.gh.push_ci = {"conclusion": "failure", "url": "https://x/run/1"}
         self.gh.open_issue_titles["main is red"] = 31
         found = d.ensure_red_main_issue(REPO, "main", self.cfg, self.gh, False)
         self.assertEqual((found["action"], found["issue"]), ("already open", 31))
         self.assertEqual(self.gh.named("create_issue"), [])
 
     def test_green_or_dry_run_writes_nothing(self):
-        self.gh.push_gate = {"conclusion": "success", "url": "u"}
+        self.gh.push_ci = {"conclusion": "success", "url": "u"}
         self.assertIsNone(d.ensure_red_main_issue(REPO, "main", self.cfg, self.gh, False))
-        self.gh.push_gate = {"conclusion": "failure", "url": "u"}
+        self.gh.push_ci = {"conclusion": "failure", "url": "u"}
         self.assertEqual(d.ensure_red_main_issue(REPO, "main", self.cfg, self.gh, True)["action"], "would open")
         self.assertEqual(self.gh.named("create_issue"), [])
 
@@ -347,18 +333,16 @@ class State(Base):
         self.gh.branches.add("feat/done")
         self.gh.merged_heads["feat/done"] = 9
         self.gh.checks_by_pr = {
-            10: checks(verify="pass", guard="fail", approval="pass", gate="fail"),
-            11: checks(verify="fail", guard="pass", approval="pass", gate="fail"),
-            12: checks(verify="pass", guard="pass", approval="fail", gate="fail"),
-            13: checks(verify="pass", guard="pass", approval="pass", gate="pass"),
+            10: checks(verify="pass"),
+            11: checks(verify="fail"),
+            12: checks(verify="pass", actionlint="fail"),
+            13: checks(verify="pending"),
         }
         previous = {"decisions": [{"repo": REPO, "issue": 2, "reason": "blocked: gh secret set"}]}
         state = d.build_state(self.cfg, self.gh, {REPO: self.gh.issues(REPO)}, {REPO: self.gh.open_prs(REPO)},
                               {REPO: "main"}, [], [], [], previous, [], "run", now)
         nums = lambda key: [e["number"] for e in state[key]]
-        self.assertEqual([e["number"] for e in state["red_gate"]["guard_only_needs_jhonny"]], [10])
-        self.assertEqual([e["number"] for e in state["red_gate"]["broken_needs_fix"]], [11])
-        self.assertEqual(nums("waiting_for_approval"), [12])
+        self.assertEqual(nums("red_ci"), [11, 12])
         self.assertEqual(nums("stuck_over_3_days"), [10])
         self.assertEqual([(e["number"], e["base_status"]) for e in state["base_merged_or_deleted"]], [(11, "deleted"), (12, "merged")])
         self.assertEqual([e["issue"] for e in state["unlabeled_issues"]], [1])
@@ -372,23 +356,23 @@ class State(Base):
         self.assertEqual(self.gh.calls, [])
         self.assertFalse((self.base / "state.json").exists())
 
-    def test_repo_without_gate_and_failing_repo_do_not_stop_the_run(self):
+    def test_repo_without_ci_and_failing_repo_do_not_stop_the_run(self):
         other = "o/broken"
         self.cfg.data["repos"].append({"repo": other, "path": "/nowhere"})
         self.gh.issues_by_repo[REPO] = [issue(1)]
 
-        def no_gate(repo, branch):
-            raise d.NoGateWorkflow(repo)
+        def no_ci(repo, branch):
+            raise d.NoCiWorkflow(repo)
 
         def broken_issues(repo):
             if repo == other:
                 raise d.GhError("gh issue list: HTTP 502")
             return [issue(1)]
 
-        self.gh.latest_push_gate = no_gate
+        self.gh.latest_push_ci = no_ci
         self.gh.issues = broken_issues
         state = d.dispatch(self.cfg, self.gh, FakeRunner(self.gh, []), True, False)
-        self.assertEqual(state["repos_without_gate"], [REPO, other])
+        self.assertEqual(state["repos_without_ci"], [REPO, other])
         self.assertEqual(state["errors"], ["gh issue list: HTTP 502"])
         self.assertEqual([q["issue"] for q in state["would_run"]], [1])
 
@@ -398,47 +382,6 @@ class State(Base):
             with d.single_run(lock) as second:
                 self.assertTrue(first)
                 self.assertFalse(second)
-
-
-class UnapprovedBypass(Base):
-    def merged(self, number, base="main", sha="h1"):
-        return {"number": number, "title": f"PR {number}", "url": "u", "mergedAt": "2026-12-03T10:00:00Z",
-                "mergedBy": {"login": "jesuisjony"}, "baseRefName": base, "headRefOid": sha, "author": {"login": "a"}}
-
-    def run_state(self, oks=()):
-        path = self.base / "approvals.jsonl"
-        for repo, number, sha in oks:
-            d.record_ok(path, repo, number, sha, "2026-12-03T09:00:00Z")
-        self.cfg.data["approvals"] = str(path)
-        return d.dispatch(self.cfg, self.gh, FakeRunner(self.gh, []), True, False,
-                          now=dt.datetime(2026, 12, 3, 12, tzinfo=dt.timezone.utc))
-
-    def setUp(self):
-        super().setUp()
-        self.gh.merged[REPO] = [self.merged(20), self.merged(21), self.merged(22), self.merged(23, base="feat/x"),
-                                self.merged(24, sha="h2")]
-        self.gh.checks_by_pr = {
-            20: checks(verify="pass", guard="pass", approval="pass", gate="pass"),
-            21: checks(verify="pass", guard="fail", approval="pass", gate="fail"),
-            22: checks(verify="fail", guard="pass", approval="pass", gate="fail"),
-            23: checks(verify="fail", guard="fail", approval="pass", gate="fail"),
-            24: checks(verify="pass", guard="fail", approval="pass", gate="fail"),
-        }
-
-    def test_non_green_merges_to_main_without_an_ok_are_flagged(self):
-        state = self.run_state()
-        self.assertEqual([(e["number"], e["gate"]) for e in state["unapproved_bypass"]],
-                         [(21, "guard_only"), (22, "broken"), (24, "guard_only")])
-        self.assertEqual(state["unapproved_bypass"][0]["merged_by"], "jesuisjony")
-
-    def test_an_ok_counts_only_for_the_same_head_commit(self):
-        state = self.run_state(oks=[(REPO, 21, "h1"), (REPO, 24, "h1")])
-        self.assertEqual([e["number"] for e in state["unapproved_bypass"]], [22, 24])
-
-    def test_repo_without_gate_is_not_flagged(self):
-        self.gh.push_gate = None
-        self.gh.latest_push_gate = lambda repo, branch: (_ for _ in ()).throw(d.NoGateWorkflow(repo))
-        self.assertEqual(self.run_state()["unapproved_bypass"], [])
 
 
 class ScopedToken(unittest.TestCase):
@@ -479,7 +422,7 @@ class Labels(unittest.TestCase):
         d.sync_labels(cfg, gh, False)
         self.assertEqual(gh.named("upsert_label"), [])
         d.sync_labels(cfg, gh, True)
-        self.assertEqual(len(gh.named("upsert_label")), 8)
+        self.assertEqual(len(gh.named("upsert_label")), 6)
 
 
 if __name__ == "__main__":

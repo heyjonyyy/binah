@@ -22,6 +22,8 @@ sys.path.insert(0, str(HERE))
 
 import model as m
 
+CI_WORKFLOW = "ci"
+
 DEFAULTS = {
     "repos": [],
     "agent_command": ["claude", "-p", "--output-format", "stream-json", "--verbose", "--settings", "{settings}"],
@@ -47,7 +49,6 @@ DEFAULTS = {
     "red_main_title": "main is red",
     "stuck_days": 3,
     "token_file": "~/.config/binah/dispatch-token",
-    "approvals": "~/.local/state/binah/approvals.jsonl",
 }
 
 
@@ -92,7 +93,7 @@ class GhError(RuntimeError):
     pass
 
 
-class NoGateWorkflow(GhError):
+class NoCiWorkflow(GhError):
     pass
 
 
@@ -177,13 +178,11 @@ class Gh:
         ) or []
         return self._pr(repo, rows[0]) if rows else None
 
-    def pr(self, repo: str, number: int) -> dict:
-        return self.json("pr", "view", str(number), "-R", repo, "--json", "number,state,isDraft,baseRefName,headRefOid,url")
 
     def merged_since(self, repo: str, since: str) -> list:
         return self.json(
             "pr", "list", "-R", repo, "--state", "merged", "--search", f"merged:>={since}",
-            "--json", "number,title,url,mergedAt,author,mergedBy,baseRefName,headRefOid",
+            "--json", "number,title,url,mergedAt,author",
         ) or []
 
     def checks(self, repo: str, number: int) -> list:
@@ -203,15 +202,15 @@ class Gh:
         rows = self.json("pr", "list", "-R", repo, "--state", "merged", "--head", branch, "--json", "number") or []
         return rows[0]["number"] if rows else None
 
-    def latest_push_gate(self, repo: str, branch: str) -> Optional[dict]:
+    def latest_push_ci(self, repo: str, branch: str) -> Optional[dict]:
         workflows = self.json("workflow", "list", "-R", repo, "--all", "--json", "name") or []
-        if not any(w["name"] == "gate" for w in workflows):
-            raise NoGateWorkflow(repo)
+        if not any(w["name"] == CI_WORKFLOW for w in workflows):
+            raise NoCiWorkflow(repo)
         rows = self.json(
             "run", "list", "-R", repo, "--branch", branch, "--event", "push", "--limit", "30",
             "--json", "workflowName,conclusion,status,url,createdAt",
         ) or []
-        done = [r for r in rows if r.get("workflowName") == "gate" and r.get("status") == "completed"
+        done = [r for r in rows if r.get("workflowName") == CI_WORKFLOW and r.get("status") == "completed"
                 and r.get("conclusion") not in ("cancelled", "skipped")]
         return done[0] if done else None
 
@@ -410,7 +409,7 @@ def decision(issue: m.Issue, kind: str, action: Optional[str], reason: str) -> d
 
 
 def ensure_red_main_issue(repo: str, default: str, cfg: Config, gh: Gh, dry_run: bool) -> Optional[dict]:
-    run = gh.latest_push_gate(repo, default)
+    run = gh.latest_push_ci(repo, default)
     if not run or run.get("conclusion") != "failure":
         return None
     existing = gh.find_open_issue(repo, cfg.red_main_title)
@@ -418,8 +417,8 @@ def ensure_red_main_issue(repo: str, default: str, cfg: Config, gh: Gh, dry_run:
         return {"repo": repo, "run": run["url"], "issue": existing, "action": "already open"}
     if dry_run:
         return {"repo": repo, "run": run["url"], "issue": None, "action": "would open"}
-    body = (f"The latest `gate` run on `{default}` failed: {run['url']}\n\n"
-            "## Acceptance criteria\n\n- The next `gate` run on the default branch is green.\n\n"
+    body = (f"The latest `{CI_WORKFLOW}` run on `{default}` failed: {run['url']}\n\n"
+            f"## Acceptance criteria\n\n- The next `{CI_WORKFLOW}` run on the default branch is green.\n\n"
             "## Verify\n\n./scripts/verify.sh")
     url = gh.create_issue(repo, cfg.red_main_title, body, ["p1", "ready"])
     return {"repo": repo, "run": run["url"], "issue": url, "action": "opened"}
@@ -427,7 +426,7 @@ def ensure_red_main_issue(repo: str, default: str, cfg: Config, gh: Gh, dry_run:
 
 def pr_entry(pr: m.PullRequest, verdict: m.GateVerdict, failing: list) -> dict:
     return {"repo": pr.repo, "number": pr.number, "title": pr.title, "url": pr.url, "author": pr.author,
-            "draft": pr.draft, "base": pr.base, "gate": verdict.value, "failing": failing,
+            "draft": pr.draft, "base": pr.base, "ci": verdict.value, "failing": failing,
             "created_at": pr.created_at, "updated_at": pr.updated_at}
 
 
@@ -446,8 +445,7 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
                    "branch": m.branch_name(cfg.branch_template, i)} for i in queue],
         "open_prs": [], "merged_last_24h": [],
         "failed": [asdict(j) for j in ran if j.outcome == "failed"],
-        "blocked": [], "waiting_for_approval": [],
-        "red_gate": {"guard_only_needs_jhonny": [], "broken_needs_fix": []},
+        "blocked": [], "red_ci": [],
         "stuck_over_3_days": [], "base_merged_or_deleted": [], "unlabeled_issues": [],
         "main_red": red_main, "decisions": (previous.get("decisions", []) + decisions)[-200:],
         "history": (previous.get("history", []) + [asdict(j) for j in ran])[-100:],
@@ -469,12 +467,8 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
             verdict, failing = m.gate_verdict(gh.checks(repo, pr.number))
             entry = pr_entry(pr, verdict, failing)
             state["open_prs"].append(entry)
-            if verdict == m.GateVerdict.GUARD_ONLY:
-                state["red_gate"]["guard_only_needs_jhonny"].append(entry)
-            elif verdict == m.GateVerdict.BROKEN:
-                state["red_gate"]["broken_needs_fix"].append(entry)
-            elif verdict == m.GateVerdict.NEEDS_APPROVAL:
-                state["waiting_for_approval"].append(entry)
+            if verdict == m.GateVerdict.RED:
+                state["red_ci"].append(entry)
             if pr.created_at < stuck_before:
                 state["stuck_over_3_days"].append(entry)
             if pr.base != defaults[repo]:
@@ -483,42 +477,6 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
                 elif gh.merged_pr_for_head(repo, pr.base):
                     state["base_merged_or_deleted"].append(dict(entry, base_status="merged"))
     return state
-
-
-def approvals_path(cfg: Config) -> Path:
-    return resolve(os.environ.get("BINAH_APPROVALS") or cfg.approvals)
-
-
-def record_ok(path: Path, repo: str, number: int, head_sha: str, now: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as f:
-        f.write(json.dumps({"repo": repo, "pr": number, "head_sha": head_sha, "at": now}) + "\n")
-
-
-def load_oks(path: Path) -> set:
-    if not path.exists():
-        return set()
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return {(r["repo"], r["pr"], r["head_sha"]) for r in rows}
-
-
-def unapproved_bypasses(gh: Gh, merged: list, defaults: dict, no_gate: list, oks: set) -> tuple:
-    found, errors = [], []
-    for r in merged:
-        repo = r["repo"]
-        if repo in no_gate or r.get("baseRefName") != defaults.get(repo):
-            continue
-        try:
-            verdict, failing = m.gate_verdict(gh.checks(repo, r["number"]))
-        except GhError as e:
-            errors.append(str(e))
-            continue
-        if verdict == m.GateVerdict.GREEN or (repo, r["number"], r.get("headRefOid")) in oks:
-            continue
-        found.append({"repo": repo, "number": r["number"], "title": r.get("title", ""), "url": r.get("url", ""),
-                      "merged_at": r.get("mergedAt", ""), "merged_by": (r.get("mergedBy") or {}).get("login", ""),
-                      "head_sha": r.get("headRefOid", ""), "gate": verdict.value, "failing": failing})
-    return found, errors
 
 
 @contextlib.contextmanager
@@ -539,7 +497,7 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
     now = now or dt.datetime.now(dt.timezone.utc)
     state_path = resolve(cfg.state)
     previous = json.loads(state_path.read_text()) if state_path.exists() else {}
-    defaults, issues, prs, red_main, no_gate, errors = {}, {}, {}, [], [], []
+    defaults, issues, prs, red_main, no_ci, errors = {}, {}, {}, [], [], []
     for repo in cfg.repo_names():
         try:
             defaults[repo] = gh.default_branch(repo)
@@ -547,8 +505,8 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
                 red = ensure_red_main_issue(repo, defaults[repo], cfg, gh, dry_run)
                 if red:
                     red_main.append(red)
-            except NoGateWorkflow:
-                no_gate.append(repo)
+            except NoCiWorkflow:
+                no_ci.append(repo)
             issues[repo] = gh.issues(repo)
             prs[repo] = gh.open_prs(repo)
         except GhError as e:
@@ -568,10 +526,8 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
             prs[repo] = gh.open_prs(repo)
     state = build_state(cfg, gh, issues, prs, defaults, ran, queue if dry_run else queue[len(batch):],
                         red_main, previous, decisions, "dry-run" if dry_run else ("full" if full else "run"), now)
-    state["repos_without_gate"] = no_gate
-    state["unapproved_bypass"], bypass_errors = unapproved_bypasses(gh, state["merged_last_24h"], defaults, no_gate,
-                                                                    load_oks(approvals_path(cfg)))
-    state["errors"] = errors + state["errors"] + bypass_errors
+    state["repos_without_ci"] = no_ci
+    state["errors"] = errors + state["errors"]
     if dry_run:
         state["would_run"] = state["queue"][: len(batch)]
     else:
@@ -610,14 +566,6 @@ def sync_labels(cfg: Config, gh: Gh, apply: bool) -> int:
     return 0
 
 
-def merge_verdict(gh: Gh, repo: str, number: int) -> dict:
-    pr = gh.pr(repo, number)
-    decision_ = m.merge_guarded_decision(pr["state"], pr["isDraft"], pr["baseRefName"], gh.default_branch(repo),
-                                         gh.checks(repo, number))
-    return {"allowed": decision_.allowed, "reasons": list(decision_.reasons), "gate": decision_.verdict.value,
-            "failing": list(decision_.failing), "head_sha": pr["headRefOid"], "url": pr.get("url", "")}
-
-
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(prog="dispatch.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -628,23 +576,9 @@ def main(argv: Optional[list] = None) -> int:
     labels = sub.add_parser("sync-labels", help="apply fleet/labels.json to every repo")
     labels.add_argument("--config")
     labels.add_argument("--apply", action="store_true")
-    verdict = sub.add_parser("verdict", help="print whether merge-guarded may merge a PR")
-    verdict.add_argument("repo")
-    verdict.add_argument("pr", type=int)
-    record = sub.add_parser("record-ok", help="record Jhonny's ok for a PR head before merge-guarded merges it")
-    record.add_argument("repo")
-    record.add_argument("pr", type=int)
-    record.add_argument("head_sha")
     args = parser.parse_args(argv)
     gh = Gh(os.environ.get("BINAH_GH", "gh"))
 
-    if args.cmd == "verdict":
-        result = merge_verdict(gh, args.repo, args.pr)
-        print(json.dumps(result))
-        return 0 if result["allowed"] else 3
-    if args.cmd == "record-ok":
-        record_ok(approvals_path(Config.load(None)), args.repo, args.pr, args.head_sha, now_iso())
-        return 0
     cfg = Config.load(args.config)
     if args.cmd == "sync-labels":
         return sync_labels(cfg, gh, args.apply)

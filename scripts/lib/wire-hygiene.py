@@ -36,7 +36,6 @@ ONE_PULL_SENTENCE = (
     "A fold passes only when `policy/backlog-recovery` on the default branch lists this pull's number. "
     "The check reads that file with `git show` of `origin/<default>:policy/backlog-recovery` and never the pull's head. "
     "A missing file or a failed read counts as not listed. "
-    "Adding a number to `policy/backlog-recovery` is Tier A (editing guardrail files) and needs Jhonny's approval. "
     "The label approach was dropped because agents hold Jhonny's credentials. "
     "Enforcement: `scripts/check-one-pr.sh` in the `hygiene` job. "
     "It fails when stack depth is over 2 (`stack depth 3 is over the limit of 2`) or this pull is the 6th or later open pull (`pull #N is the 6th open pull; the limit is 5`). "

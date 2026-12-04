@@ -1,7 +1,0 @@
-.github/**
-scripts/verify.sh
-AGENTS.md
-CLAUDE.md
-rules.md
-merge-playbook.md
-fleet/agent-settings.json

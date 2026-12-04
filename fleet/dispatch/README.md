@@ -5,7 +5,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 ## What one run does
 
 1. Takes a lock, so two runs never overlap. A second run exits at once.
-2. For each repo, checks the latest `gate` run on the default branch. If it failed, it opens a `main is red` issue labeled `p1` and `ready`, unless one is already open.
+2. For each repo, checks the latest `ci` run on the default branch. If it failed, it opens a `main is red` issue labeled `p1` and `ready`, unless one is already open.
 3. Selects open issues labeled `ready`, not labeled `blocked`, not blocked by an open issue, and with no open linked PR. A PR counts as linked if GitHub links it, its body says `Closes #N`, or its branch starts with the issue's branch prefix. The order is `p1`, `p2`, `p3`, unlabeled, then oldest first.
 4. Runs up to `max_jobs_per_run` issues (all of them with `--full`), `concurrency` at a time. Each job:
    - creates a worktree on branch `agent/<issue>-<slug>` from the default branch;
@@ -41,11 +41,8 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 | `trailer_pattern` | Claude, Cursor, Grok and other AI names | A commit without a match fails the attempt |
 | `blocked_patterns` | classifier and permission denial text | Output lines that mean an action was blocked |
 | `token_file` | `~/.config/binah/dispatch-token` | The scoped token. A live run refuses to start without it. |
-| `approvals` | `~/.local/state/binah/approvals.jsonl` | "ok #N" records written by `fleet/merge-guarded.sh`. `BINAH_APPROVALS` overrides it. |
 
 To switch to another agent, such as Grok Build, change `agent_command`, `review_command` and, if its denial messages differ, `blocked_patterns`. The dispatcher reads Claude Code's `stream-json` result for `permission_denials`. For any other output it falls back to `blocked_patterns` and the review's `PASS` or `FAIL` line.
-
-`agent/` is not in `policy/branch-name.regex`. A repo that runs binah's pre-push hook or hygiene check rejects pushes from these branches. Either add `agent` to the regex (Tier A) or set `branch_template` to a name the regex allows, for example `feat/agent-{issue}-{slug}`.
 
 ## GitHub token
 
@@ -59,22 +56,16 @@ Create a fine-grained personal access token for `jesuisjony`. Give it access onl
 | Contents | Read and write | Pushing the job branch |
 | Pull requests | Read and write | Opening the draft PR, `gh pr ready`, PR comments |
 | Issues | Read and write | Labels, comments, the `main is red` issue |
-| Actions | Read | Gate runs and workflow names |
+| Actions | Read | CI runs and workflow names |
 | Commit statuses | Read | PR check results |
 
-Leave every other permission at No access. Administration, Secrets, Variables and Workflows stay off. Without Workflows, a job cannot change `.github/workflows`. `fleet/merge-guarded.sh` does not use this token, because it runs on Jhonny's "ok #N" with Jhonny's own login.
-
-## Unapproved bypass
-
-Before `fleet/merge-guarded.sh` merges, it appends a record with the repo, PR number and head commit to `approvals`. On every run, the dispatcher checks each PR merged into a default branch in the last 24 hours. If the PR's gate was not green and no record matches its repo, number and head commit, the PR goes into `unapproved_bypass` with who merged it and which checks failed. Repos with no `gate` workflow are skipped, and `repos_without_gate` lists them.
-
-An admin merge made in the GitHub web page, or with `gh pr merge --admin` directly, shows up here, as it should. The record file is local and not tamper-proof. The agent settings deny the agent sessions any command that names `merge-guarded` or `record-ok` and any edit under `~/.local/state/binah/`, but like the other deny rules, this stops mistakes, not a determined workaround.
+Leave every other permission at No access. Administration, Secrets, Variables and Workflows stay off. Without Workflows, a job cannot change `.github/workflows`.
 
 ## Agent settings
 
 `fleet/agent-settings.json` is applied to every dispatcher session through `--settings` in the commands above. Its deny rules add to the user's and project's own rules, and a deny at any level wins. It denies `gh pr merge`, `gh api` calls on rulesets, branch protection and repo settings, `gh repo edit`, `gh secret`, `gh variable`, pushes to `main`, and force pushes. It also sets `attribution.commit`, so every agent commit carries the Claude co-author trailer.
 
-Deny rules match the command text, so they stop an honest mistake, not a determined workaround. `sh -c "gh pr merge ..."` or a full path to `gh` does not match. The real limits are on GitHub: the ruleset on `main` (required `gate`, no direct or force pushes) and the scoped dispatcher token. To make the rules impossible to override on this machine, copy them into Claude Code's managed settings.
+Deny rules match the command text, so they stop an honest mistake, not a determined workaround. `sh -c "gh pr merge ..."` or a full path to `gh` does not match. The real limit is the scoped dispatcher token. To make the rules impossible to override on this machine, copy them into Claude Code's managed settings.
 
 ## Commands
 
@@ -83,7 +74,6 @@ python3 fleet/dispatch/dispatch.py run              # up to max_jobs_per_run iss
 python3 fleet/dispatch/dispatch.py run --full       # every ready issue
 python3 fleet/dispatch/dispatch.py run --dry-run    # read only; print the plan and state
 fleet/dispatch/sync-labels [--apply]
-python3 fleet/dispatch/dispatch.py verdict <owner/repo> <pr>   # what fleet/merge-guarded.sh decides
 ```
 
 ## state.json
@@ -94,19 +84,16 @@ The only file Cat reads. It is rewritten after every run and is gitignored.
 |---|---|
 | `ran` | Jobs this run: issue, branch, attempts, outcome (`passed`, `failed`, `blocked`, `skipped`), PR, reason |
 | `queue` | Ready issues still waiting |
-| `open_prs` | Every open PR in the fleet with its gate verdict |
+| `open_prs` | Every open PR in the fleet with its CI verdict (`green`, `pending`, `red`, `missing`) |
 | `merged_last_24h` | PRs merged in the last 24 hours |
 | `failed` | Jobs that ran out of retries this run |
 | `blocked` | Open issues labeled `blocked`, with the dispatcher's reason when it knows one |
-| `waiting_for_approval` | PRs whose only red gate jobs are `approval` and maybe `guard` |
-| `red_gate.guard_only_needs_jhonny` | PRs where only `guard` is red. Jhonny reviews and runs `fleet/merge-guarded.sh`. |
-| `red_gate.broken_needs_fix` | PRs with any other red check |
+| `red_ci` | PRs with a failing or cancelled check |
 | `stuck_over_3_days` | Open PRs created more than 3 days ago |
 | `base_merged_or_deleted` | Open PRs whose base branch was merged or deleted |
 | `unlabeled_issues` | Open issues with no labels |
-| `unapproved_bypass` | PRs merged into a default branch in the last 24 hours with a gate that was not green and no matching "ok #N" record |
-| `main_red` | Repos whose latest `gate` run on the default branch failed |
-| `repos_without_gate` | Repos with no `gate` workflow yet |
+| `main_red` | Repos whose latest `ci` run on the default branch failed |
+| `repos_without_ci` | Repos with no `ci` workflow yet |
 | `decisions` | Blocked actions and other decisions, newest last |
 | `history` | The last 100 jobs |
 | `errors` | `gh` errors; that repo was skipped this run |
