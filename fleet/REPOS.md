@@ -1,6 +1,6 @@
 # Fleet repos
 
-What each repo is, and where each kind of work goes. Every repo is under `jesuisjony/`. Work is done when `./scripts/verify.sh` passes locally and CI is green; then it merges (squash).
+What each repo is, and where each kind of work goes. The repos are under `jesuisjony/`, except fomo, which is not confirmed yet. Work is done when `./scripts/verify.sh` passes locally and CI is green; then it merges (squash).
 
 | Repo | What it is | Work that goes here |
 |---|---|---|
