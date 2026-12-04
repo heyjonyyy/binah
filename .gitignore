@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+fleet/dispatch/config.json
+fleet/dispatch/state.json

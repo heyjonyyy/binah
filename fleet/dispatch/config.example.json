@@ -1,0 +1,21 @@
+{
+  "repos": [
+    {"repo": "jesuisjony/davar", "path": "~/davar"},
+    {"repo": "jesuisjony/pana", "path": "~/pana"},
+    {"repo": "jesuisjony/whale", "path": "~/whale"},
+    {"repo": "jesuisjony/shaul", "path": "~/shaul"},
+    {"repo": "jesuisjony/ichiro", "path": "~/ichiro"},
+    {"repo": "jesuisjony/binah", "path": "~/binah"},
+    {"repo": "jesuisjony/coins", "path": "~/coins"}
+  ],
+  "agent_command": ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--settings", "{settings}"],
+  "review_command": ["claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", "--settings", "{settings}"],
+  "settings": "fleet/agent-settings.json",
+  "concurrency": 1,
+  "job_timeout_minutes": 90,
+  "review_timeout_minutes": 15,
+  "verify_timeout_minutes": 30,
+  "max_retries": 2,
+  "max_jobs_per_run": 1,
+  "branch_template": "agent/{issue}-{slug}"
+}
