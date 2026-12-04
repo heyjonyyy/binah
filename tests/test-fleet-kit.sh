@@ -16,8 +16,8 @@ jq -e '
 
 [[ $(cat "$root/fleet/templates/CLAUDE.md") == '@AGENTS.md' ]] || die 'fleet/templates/CLAUDE.md must be the single line @AGENTS.md'
 
-[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json claude.yml stop-verify.sh ' ]] ||
-  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json, claude.yml and stop-verify.sh'
+[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json stop-verify.sh ' ]] ||
+  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json and stop-verify.sh'
 
 grep -q 'uses: jesuisjony/binah/.github/workflows/gate.yml@main' "$root/fleet/templates/ci.yml" || die 'fleet/templates/ci.yml must call gate.yml@main'
 
@@ -62,8 +62,5 @@ for label in p1 p2 p3; do
   grep -qx -- "- \[ \] $label" "$root/.github/ISSUE_TEMPLATE/work.md" || die "work.md is missing the $label option"
 done
 
-grep -qx '          plugin_marketplaces: https://github.com/michael-denyer/pstack-claude.git' "$root/fleet/templates/claude.yml" &&
-  grep -qx '          plugins: pstack@pstack-claude' "$root/fleet/templates/claude.yml" ||
-  die 'fleet/templates/claude.yml must install pstack through plugin_marketplaces and plugins'
 
 exit "$status"

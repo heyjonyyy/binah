@@ -1,6 +1,6 @@
 # Merge playbook
 
-Version: 5.4 (matches rules.md).
+Version: 6.0 (matches rules.md).
 
 PR state follows rules.md. Agents open PRs ready and enable auto-merge (`gh pr merge --auto --squash`). A PR squash-merges once CI is green, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. No admin bypass. Where a repo uses Bugbot, the agent arranges a `bugbot run` comment right after opening the PR. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`.
 

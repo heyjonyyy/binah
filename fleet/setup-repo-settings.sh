@@ -40,12 +40,19 @@ plan_repo() {
     found=1
     local current
     current=$(jq -c '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]' "$tmp/ruleset.json")
-    if [[ $current == "[\"$check\"]" ]]; then
+    local signed=0
+    jq -e '.rules | any(.type == "required_signatures")' "$tmp/ruleset.json" >/dev/null && signed=1
+    if [[ $current == "[\"$check\"]" ]] && ((!signed)); then
       continue
     fi
-    printf '  ruleset %s (%s): required checks %s -> ["%s"]\n' "$(jq -r .name "$tmp/ruleset.json")" "$id" "$current" "$check"
+    if [[ $current != "[\"$check\"]" ]]; then
+      printf '  ruleset %s (%s): required checks %s -> ["%s"]\n' "$(jq -r .name "$tmp/ruleset.json")" "$id" "$current" "$check"
+    fi
+    if ((signed)); then
+      printf '  ruleset %s (%s): remove required_signatures\n' "$(jq -r .name "$tmp/ruleset.json")" "$id"
+    fi
     body=$(jq --arg check "$check" '{name, target, enforcement, conditions, bypass_actors,
-      rules: [.rules[] | if .type == "required_status_checks"
+      rules: [.rules[] | select(.type != "required_signatures") | if .type == "required_status_checks"
         then .parameters.required_status_checks = [{context: $check}] | .parameters.strict_required_status_checks_policy = false
         else . end]}' "$tmp/ruleset.json")
     if ((apply)); then
