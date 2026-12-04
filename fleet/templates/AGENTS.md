@@ -1,26 +1,15 @@
 # AGENTS.md
 
-## Purpose
+## Commands
 
-<One or two sentences: what this repo is and who uses it.>
+- Check everything: `./scripts/verify.sh`. CI runs the same script.
+- Run one test: `<command for a single test, or delete this line>`
 
-## Do not touch
+## Gotchas
 
-- Production data, credentials and secrets.
-- Installed plugin or skill caches. Fix a broken skill upstream instead.
+- `<something that looks wrong but is intended, and why>`
+- `<a pattern in the code not to copy, and what to use instead>`
 
-## Verify
+## Decisions not in the repo
 
-```
-./scripts/verify.sh
-```
-
-It is the one check command. CI runs the same script in the `ci` workflow.
-
-Work is not done until `./scripts/verify.sh` passes locally and CI is green. If `main` is red, fix it first.
-
-## Git
-
-- Branch names match `^(feat|fix|hotfix|chore|docs|refactor|test|release|agent)/[a-z0-9][a-z0-9-]*$`.
-- Agent commits carry an AI co-author trailer, so agent work stays distinguishable from Jhonny's own commits.
-- Squash merge only.
+- `<a decision made outside the code, with its reason>`

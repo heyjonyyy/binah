@@ -1,6 +1,6 @@
 # Merge playbook
 
-Version: 5.0 (matches rules.md).
+Version: 5.1 (matches rules.md).
 
 PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. The agent that owns a PR squash-merges it (`gh pr merge <n> --squash`) once it is ready, CI is green, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. No admin bypass. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready.
 
@@ -13,7 +13,7 @@ Placeholders: `<base>` is the project base the brief names, `<run>` is the run's
   ```
   gh repo edit --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge=true
   ```
-- CI: copy binah's `fleet/templates/ci.yml` to `.github/workflows/ci.yml`. It calls binah's `gate.yml`, whose one job, `verify`, runs `./scripts/verify.sh`. Copy `fleet/templates/AGENTS.md` and `fleet/templates/CLAUDE.md` too.
+- CI: copy binah's `fleet/templates/ci.yml` to `.github/workflows/ci.yml`. It calls binah's `gate.yml`, whose one job, `verify`, runs `./scripts/verify.sh`. Copy the rest of `fleet/templates/` as its README lists them: `AGENTS.md`, `CLAUDE.md`, and `claude-settings.json` as `.claude/settings.json`.
 - Workflows: `restack.yml` (retargets children after a merge) and `scripts/check-one-pr.sh` in `hygiene` (section 3).
 - Verify before the first PR: open a throwaway PR, confirm CI goes green, squash-merge it, and confirm the merge commit shows Verified.
   ```
