@@ -16,8 +16,8 @@ jq -e '
 
 [[ $(cat "$root/fleet/templates/CLAUDE.md") == '@AGENTS.md' ]] || die 'fleet/templates/CLAUDE.md must be the single line @AGENTS.md'
 
-[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json stop-verify.sh ' ]] ||
-  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json and stop-verify.sh'
+[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json claude.yml stop-verify.sh ' ]] ||
+  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json, claude.yml and stop-verify.sh'
 
 grep -q 'uses: jesuisjony/binah/.github/workflows/gate.yml@main' "$root/fleet/templates/ci.yml" || die 'fleet/templates/ci.yml must call gate.yml@main'
 
