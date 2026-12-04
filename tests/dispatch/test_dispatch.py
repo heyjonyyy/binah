@@ -90,6 +90,9 @@ class FakeGh:
     def pr_ready(self, repo, number):
         self.calls.append(("ready", number))
 
+    def merge_pr(self, repo, number, head_sha):
+        self.calls.append(("merge", number, head_sha))
+
     def labels(self, repo):
         return self.label_sets.get(repo, [])
 
@@ -250,6 +253,7 @@ class Jobs(Base):
         runner = FakeRunner(self.gh, [stream()], reviews=["PASS: all criteria met"])
         record, decisions = self.job(runner)
         self.assertEqual((record.outcome, record.attempts, record.pr), ("passed", 1, 50))
+        self.assertEqual(record.verified_sha, self.gh.pr_for_head(REPO, record.branch).head_sha)
         self.assertEqual(self.gh.named("ready"), [("ready", 50)])
         self.assertEqual(self.gh.named("label"), [])
         self.assertEqual(decisions, [])
@@ -378,6 +382,32 @@ class State(Base):
         self.assertEqual(state["repos_without_ci"], [REPO, other])
         self.assertEqual(state["errors"], ["gh issue list: HTTP 502"])
         self.assertEqual([q["issue"] for q in state["would_run"]], [1])
+
+    def test_merges_only_green_ready_prs_at_the_commit_it_verified(self):
+        self.gh.prs_by_repo[REPO] = [pr(30, draft=False), pr(31, draft=False, sha="moved"), pr(32, draft=False),
+                                     pr(33), pr(34, draft=False, base="feat/x"), pr(35, draft=False)]
+        self.gh.checks_by_pr = {n: checks(verify="pass") for n in (30, 31, 33, 34, 35)}
+        self.gh.checks_by_pr[32] = checks(verify="pending")
+        jobs = [{"repo": REPO, "pr": n, "verified_sha": "sha1", "outcome": "passed"} for n in (30, 31, 32, 33, 34)]
+        jobs.append({"repo": REPO, "pr": 35, "verified_sha": "sha1", "outcome": "failed"})
+        merged, errors = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [], False)
+        self.assertEqual(([e["number"] for e in merged], errors), ([30], []))
+        self.assertEqual(self.gh.named("merge"), [("merge", 30, "sha1")])
+
+    def test_manual_merge_repo_is_never_merged(self):
+        self.gh.prs_by_repo[REPO] = [pr(30, draft=False)]
+        self.gh.checks_by_pr = {30: checks(verify="pass")}
+        jobs = [{"repo": REPO, "pr": 30, "verified_sha": "sha1", "outcome": "passed"}]
+        merged, _ = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [REPO], False)
+        self.assertEqual((merged, self.gh.named("merge")), ([], []))
+
+    def test_dry_run_reports_would_merge_and_merges_nothing(self):
+        self.gh.prs_by_repo[REPO] = [pr(30, draft=False)]
+        self.gh.checks_by_pr = {30: checks(verify="pass")}
+        jobs = [{"repo": REPO, "pr": 30, "verified_sha": "sha1", "outcome": "passed"}]
+        merged, _ = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [], True)
+        self.assertEqual([e["number"] for e in merged], [30])
+        self.assertEqual(self.gh.named("merge"), [])
 
     def test_lock_allows_one_run(self):
         lock = self.base / "lock"

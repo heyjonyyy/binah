@@ -13,10 +13,11 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
    - checks, without trusting the agent: an open PR exists from the branch, its head is the local head, every commit has an AI co-author trailer, and `./scripts/verify.sh` passes;
    - starts a second, fresh session in plan mode that reviews the diff against the issue and answers `PASS: <reason>` or `FAIL: <reason>`.
 5. Acts on the attempt:
-   - PASS, with verify green, runs `gh pr ready`.
+   - PASS, with verify green, runs `gh pr ready` and records the commit it verified.
    - Any failure comments on the PR and counts as a retry. After `max_retries` retries, the issue gets the `blocked` label and a comment with the last reason.
    - If an action was blocked by a permission rule or the safety classifier and the attempt did not pass, there is no retry. The issue gets the `blocked` label and a comment that names the action, and `state.json` records it under `decisions`.
-6. Writes `state.json`.
+6. Merges the PRs it owns. The dispatcher is the owning agent of its jobs' PRs, so it merges them once `./scripts/verify.sh` has passed locally and CI is green (`rules.md`). It does not check Bugbot threads; its own review session stands in for that review. A PR merges (`gh pr merge --squash --match-head-commit`) when it is ready, its base is the default branch, its `ci` checks are green, and its head is the exact commit a passed job verified. CI usually finishes after the job, so the merge happens on the next run. A pushed change after the verify blocks the merge. `--dry-run` lists these PRs under `would_merge` and merges nothing. Repos in `manual_merge_repos` are never merged; their green PRs stay under `ready_to_merge` for Jhonny. whale is there by default, because signer changes wait for Jhonny.
+7. Writes `state.json`.
 
 ## Setup
 
@@ -40,6 +41,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 | `branch_template` | `agent/{issue}-{slug}` | Job branch name |
 | `trailer_pattern` | Claude, Cursor, Grok and other AI names | A commit without a match fails the attempt |
 | `blocked_patterns` | classifier and permission denial text | Output lines that mean an action was blocked |
+| `manual_merge_repos` | `["jesuisjony/whale"]` | Repos whose PRs the dispatcher never merges |
 | `token_file` | `~/.config/binah/dispatch-token` | The scoped token. A live run refuses to start without it. |
 
 To switch to another agent, such as Grok Build, change `agent_command`, `review_command` and, if its denial messages differ, `blocked_patterns`. The dispatcher reads Claude Code's `stream-json` result for `permission_denials`. For any other output it falls back to `blocked_patterns` and the review's `PASS` or `FAIL` line.
@@ -63,7 +65,7 @@ Leave every other permission at No access. Administration, Secrets, Variables an
 
 ## Agent settings
 
-`fleet/agent-settings.json` is applied to every dispatcher session through `--settings` in the commands above. Its deny rules add to the user's and project's own rules, and a deny at any level wins. It denies `gh pr merge`, `gh api` calls on rulesets, branch protection and repo settings, `gh repo edit`, `gh secret`, `gh variable`, pushes to `main`, and force pushes. It also sets `attribution.commit`, so every agent commit carries the Claude co-author trailer.
+`fleet/agent-settings.json` is applied to every dispatcher session through `--settings` in the commands above. Its deny rules add to the user's and project's own rules, and a deny at any level wins. It denies `gh pr merge` (the dispatcher merges, after its own verify and review), `gh api` calls on rulesets, branch protection and repo settings, `gh repo edit`, `gh secret`, `gh variable`, pushes to `main`, and force pushes. It also sets `attribution.commit`, so every agent commit carries the Claude co-author trailer.
 
 Deny rules match the command text, so they stop an honest mistake, not a determined workaround. `sh -c "gh pr merge ..."` or a full path to `gh` does not match. The real limit is the scoped dispatcher token. To make the rules impossible to override on this machine, copy them into Claude Code's managed settings.
 
@@ -78,7 +80,7 @@ fleet/dispatch/sync-labels [--apply]
 
 ## state.json
 
-The only file Cat reads. It is rewritten after every run and is gitignored.
+The dispatcher's own record of its runs. It is rewritten after every run and is gitignored. Cat does not read it: Cat builds the daily digest from GitHub (see `fleet/CAT.md`), because manual sessions never update this file.
 
 | Key | Content |
 |---|---|
@@ -89,7 +91,8 @@ The only file Cat reads. It is rewritten after every run and is gitignored.
 | `failed` | Jobs that ran out of retries this run |
 | `blocked` | Open issues labeled `blocked`, with the dispatcher's reason when it knows one |
 | `red_ci` | PRs with a failing or cancelled check |
-| `ready_to_merge` | Ready PRs into the default branch with green CI. The dispatcher never merges; Jhonny does, squash only. |
+| `merged` | PRs the dispatcher merged this run |
+| `ready_to_merge` | Ready PRs into the default branch with green CI that are still open. Their owning agent merges them. |
 | `stuck_over_3_days` | Open PRs created more than 3 days ago |
 | `base_merged_or_deleted` | Open PRs whose base branch was merged or deleted |
 | `unlabeled_issues` | Open issues with no labels |

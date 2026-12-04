@@ -207,6 +207,7 @@ class Attempt:
     reason: str
     blocked_action: Optional[str] = None
     pr: Optional[int] = None
+    head_sha: Optional[str] = None
 
 
 def next_step(attempt: Attempt, attempt_no: int, max_retries: int) -> str:
