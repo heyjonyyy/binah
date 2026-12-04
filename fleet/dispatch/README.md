@@ -89,6 +89,7 @@ The only file Cat reads. It is rewritten after every run and is gitignored.
 | `failed` | Jobs that ran out of retries this run |
 | `blocked` | Open issues labeled `blocked`, with the dispatcher's reason when it knows one |
 | `red_ci` | PRs with a failing or cancelled check |
+| `ready_to_merge` | Ready PRs into the default branch with green CI. The dispatcher never merges; Jhonny does, squash only. |
 | `stuck_over_3_days` | Open PRs created more than 3 days ago |
 | `base_merged_or_deleted` | Open PRs whose base branch was merged or deleted |
 | `unlabeled_issues` | Open issues with no labels |

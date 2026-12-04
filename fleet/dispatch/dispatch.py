@@ -445,7 +445,7 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
                    "branch": m.branch_name(cfg.branch_template, i)} for i in queue],
         "open_prs": [], "merged_last_24h": [],
         "failed": [asdict(j) for j in ran if j.outcome == "failed"],
-        "blocked": [], "red_ci": [],
+        "blocked": [], "red_ci": [], "ready_to_merge": [],
         "stuck_over_3_days": [], "base_merged_or_deleted": [], "unlabeled_issues": [],
         "main_red": red_main, "decisions": (previous.get("decisions", []) + decisions)[-200:],
         "history": (previous.get("history", []) + [asdict(j) for j in ran])[-100:],
@@ -469,6 +469,8 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
             state["open_prs"].append(entry)
             if verdict == m.GateVerdict.RED:
                 state["red_ci"].append(entry)
+            elif verdict == m.GateVerdict.GREEN and not pr.draft and pr.base == defaults[repo]:
+                state["ready_to_merge"].append(entry)
             if pr.created_at < stuck_before:
                 state["stuck_over_3_days"].append(entry)
             if pr.base != defaults[repo]:

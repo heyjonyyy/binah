@@ -21,8 +21,8 @@ def issue(number, labels=("ready",), created="2026-11-01T00:00:00Z", repo=REPO, 
                    created, f"https://x/{number}", tuple(linked), tuple(blockers))
 
 
-def pr(number, head="feature/x", base="main", body="", created="2026-12-01T00:00:00Z", sha="sha1", repo=REPO):
-    return m.PullRequest(repo, number, f"PR {number}", f"https://x/pull/{number}", "jesuisjony", True, base, head, sha,
+def pr(number, head="feature/x", base="main", body="", created="2026-12-01T00:00:00Z", sha="sha1", repo=REPO, draft=True):
+    return m.PullRequest(repo, number, f"PR {number}", f"https://x/pull/{number}", "jesuisjony", draft, base, head, sha,
                          created, created, body)
 
 
@@ -325,10 +325,11 @@ class State(Base):
         now = dt.datetime(2026, 12, 3, 12, tzinfo=dt.timezone.utc)
         self.gh.issues_by_repo[REPO] = [issue(1, labels=()), issue(2, labels=("blocked",))]
         self.gh.prs_by_repo[REPO] = [
-            pr(10, created="2026-11-20T00:00:00Z"),
+            pr(10, created="2026-11-20T00:00:00Z", draft=False),
             pr(11, base="feat/gone"),
             pr(12, base="feat/done"),
             pr(13),
+            pr(14),
         ]
         self.gh.branches.add("feat/done")
         self.gh.merged_heads["feat/done"] = 9
@@ -337,17 +338,19 @@ class State(Base):
             11: checks(verify="fail"),
             12: checks(verify="pass", actionlint="fail"),
             13: checks(verify="pending"),
+            14: checks(verify="pass"),
         }
         previous = {"decisions": [{"repo": REPO, "issue": 2, "reason": "blocked: gh secret set"}]}
         state = d.build_state(self.cfg, self.gh, {REPO: self.gh.issues(REPO)}, {REPO: self.gh.open_prs(REPO)},
                               {REPO: "main"}, [], [], [], previous, [], "run", now)
         nums = lambda key: [e["number"] for e in state[key]]
         self.assertEqual(nums("red_ci"), [11, 12])
+        self.assertEqual(nums("ready_to_merge"), [10])
         self.assertEqual(nums("stuck_over_3_days"), [10])
         self.assertEqual([(e["number"], e["base_status"]) for e in state["base_merged_or_deleted"]], [(11, "deleted"), (12, "merged")])
         self.assertEqual([e["issue"] for e in state["unlabeled_issues"]], [1])
         self.assertEqual(state["blocked"][0]["reason"], "blocked: gh secret set")
-        self.assertEqual(len(state["open_prs"]), 4)
+        self.assertEqual(len(state["open_prs"]), 5)
 
     def test_dry_run_writes_nothing(self):
         self.gh.issues_by_repo[REPO] = [issue(1)]
