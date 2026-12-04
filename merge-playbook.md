@@ -1,6 +1,6 @@
 # Merge playbook
 
-Version: 5.2 (matches rules.md).
+Version: 5.3 (matches rules.md).
 
 PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. The agent that owns a PR squash-merges it (`gh pr merge <n> --squash`) once it is ready, CI is green, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. No admin bypass. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready.
 
@@ -15,7 +15,7 @@ Placeholders: `<base>` is the project base the brief names, `<run>` is the run's
   ```
 - CI: copy binah's `fleet/templates/ci.yml` to `.github/workflows/ci.yml`. It calls binah's `gate.yml`, whose one job, `verify`, runs `./scripts/verify.sh`. Copy the rest of `fleet/templates/` as its README lists them: `AGENTS.md`, `CLAUDE.md`, `claude-settings.json` as `.claude/settings.json`, and `stop-verify.sh` as `.claude/hooks/stop-verify.sh`.
 - Workflows: `restack.yml` (retargets children after a merge) and `scripts/check-one-pr.sh` in `hygiene` (section 3).
-- Verify before the first PR: open a throwaway PR, confirm CI goes green, squash-merge it, and confirm the merge commit shows Verified.
+- Verify before the first PR: open a throwaway PR, confirm CI goes green, and squash-merge it.
   ```
   gh pr checks <n> --watch
   gh api repos/{owner}/{repo}/commits/$(gh pr view <n> --json mergeCommit -q .mergeCommit.oid) -q .commit.verification.verified
@@ -36,8 +36,8 @@ git fetch origin
 git switch -c refactor/<name> origin/<run>
 gh pr create --draft --base <run> --title "<title>" --body-file <body>
 ```
-- Work on the draft. Commit signed and push. A push to a draft does not run preview or deploy workflows.
-- Mark the PR ready when the change is ready for manual testing. Before that, the local check command passes, every commit shows Verified, and a review has already run.
+- Work on the draft. Commit and push. A push to a draft does not run preview or deploy workflows.
+- Mark the PR ready when the change is ready for manual testing. Before that, the local check command passes and a review has already run.
   ```
   git log --format='%h %G? %s' origin/<run>..HEAD
   ```
@@ -70,7 +70,7 @@ gh pr create --draft --base <run> --title "<title>" --body-file <body>
   | sort -rn
   ```
   Each line is one chain, deepest first: depth, then the chain from the integration branch up to its tip.
-- `scripts/check-one-pr.sh` runs on every pull request. It fails when this PR's depth is over 2 (`stack depth 3 is over the limit of 2`), this pull is the 6th or later open pull (`pull #N is the 6th open pull; the limit is 5`), or a later pull request has been merged into this pull while it is still open. Merges into an open integration pull request are the run's normal merges, and the check allows them. Integration names are read from `policy/integration-branches` (one exact name or glob per line). A missing file means the numbered `refactor/run-<nn>` names. `binah-install` copies that file only when the repository does not already have one. A fold of a later pull into this one passes only when `policy/backlog-recovery` on the default branch lists this pull's number. The check reads `origin/<default>:policy/backlog-recovery` and never the pull's head. A missing file or a failed read counts as not listed. Only Jhonny adds a number. The label approach was dropped because agents hold Jhonny's credentials. The failure says to redo per section 10, or ask Jhonny to list the pull in `policy/backlog-recovery`.
+- `scripts/check-one-pr.sh` runs on every pull request. It fails when this PR's depth is over 2 (`stack depth 3 is over the limit of 2`), this pull is the 6th or later open pull (`pull #N is the 6th open pull; the limit is 5`), or a later pull request has been merged into this pull while it is still open. Merges into an open integration pull request are the run's normal merges, and the check allows them. Integration names are read from `policy/integration-branches` (one exact name or glob per line). A missing file means the numbered `refactor/run-<nn>` names. A fold of a later pull into this one passes only when `policy/backlog-recovery` on the default branch lists this pull's number. The check reads `origin/<default>:policy/backlog-recovery` and never the pull's head. A missing file or a failed read counts as not listed. Only Jhonny adds a number. The label approach was dropped because agents hold Jhonny's credentials. The failure says to redo per section 10, or ask Jhonny to list the pull in `policy/backlog-recovery`.
 
 ## 4. After a parent merges: retarget and restack
 Daily keep-current is a different operation. `scripts/keep-current.sh` merges the pull request's base into its head and never rebases, so signatures stay. This section replays only the child's own commits after a parent squash, then signs them again.
@@ -89,7 +89,7 @@ When automatic head-branch deletion removes a merged parent branch, GitHub retar
   git log --format='%h %G? %s' origin/<run>..refactor/<child>
   git push --force-with-lease origin refactor/<child>
   ```
-  The rebase signs the rewritten commits only when `commit.gpgsign` is on, which the signing setup script sets; the log must show `G` on every line before the push. Run the check command after the rebase and before the push.
+  Run the check command after the rebase and before the push.
 - `--force-with-lease` is allowed only on the agent's own `refactor/<name>` branch, never on `<run>`, `<base>` or main, and never on another agent's branch.
 - Merge the child once CI is green again (section 2).
 
@@ -167,7 +167,7 @@ For a run that ended with many open, stacked PRs. Nothing new starts on the repo
   | Proposed rule changes (suggestions only; Jhonny approves) | |
 
 ## 10. Redo a pull request
-Use this when the outcome is still wanted and the open pull request cannot be kept. A wrong base, unsigned history, or a branch name that cannot be renamed cleanly are the usual cases. The replacement branch already exists and its commits are signed. Its name matches `policy/branch-name.regex`.
+Use this when the outcome is still wanted and the open pull request cannot be kept. A wrong base or a branch name that cannot be renamed cleanly are the usual cases. The replacement branch already exists and its commits are signed. Its name matches `policy/branch-name.regex`.
 
 `scripts/redo-pr.sh` checks the branch name before any GitHub call. Without `--apply` it prints the plan. With `--apply` it does the four steps.
 

@@ -42,44 +42,11 @@ printf '# rules\n\n## Changelog\n- 4.0: commits were trailer-free\n' >"$tmp/fixt
 docs=()
 while IFS= read -r file; do
   docs+=("$file")
-done < <(cd "$root" && git ls-files -- rules.md merge-playbook.md README.md AGENTS.md 'setup/*' 'skills/*' '.agents/skills/*' 'bots/*' 'fleet/templates/*' '.githooks/*' 'policy/*')
+done < <(cd "$root" && git ls-files -- rules.md merge-playbook.md README.md AGENTS.md 'setup/*' 'skills/*' '.agents/skills/*' 'bots/*' 'fleet/templates/*' 'policy/*')
 hits=$(scan "$root" "${docs[@]}")
 [[ -z $hits ]] || die "a no-AI-trailer rule is back:
 $hits"
 
 [[ ! -e $root/policy/forbidden-trailers ]] || die 'policy/forbidden-trailers is back'
-
-repo=$tmp/repo
-git init -q "$repo"
-bash "$root/scripts/binah-install" "$repo" >/dev/null
-git -C "$repo" config core.hooksPath .githooks
-echo a >"$repo/a"
-git -C "$repo" add a
-git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q -F - <<'MSG'
-add a
-
-Co-authored-by: Cursor <cursoragent@cursor.com>
-Co-Authored-By: Claude <noreply@anthropic.com>
-MSG
-body=$(git -C "$repo" log -1 --format=%B)
-for trailer in 'Co-authored-by: Cursor <cursoragent@cursor.com>' 'Co-Authored-By: Claude <noreply@anthropic.com>'; do
-  grep -qxF "$trailer" <<<"$body" || die "the installed hooks dropped: $trailer"
-done
-
-old=$tmp/old
-git init -q "$old"
-mkdir -p "$old/.githooks" "$old/policy"
-printf '#!/usr/bin/env bash\nstrip_forbidden_trailers "$1" policy/forbidden-trailers\n' >"$old/.githooks/commit-msg"
-printf '^[Cc]o-authored-by:.*[Cc]ursor\n' >"$old/policy/forbidden-trailers"
-bash "$root/scripts/binah-install" "$old" >/dev/null
-[[ ! -e $old/.githooks/commit-msg ]] || die 'binah-install left the old trailer-strip hook'
-[[ ! -e $old/policy/forbidden-trailers ]] || die 'binah-install left policy/forbidden-trailers'
-
-own=$tmp/own
-git init -q "$own"
-mkdir -p "$own/.githooks"
-printf '#!/usr/bin/env bash\nexit 0\n' >"$own/.githooks/commit-msg"
-bash "$root/scripts/binah-install" "$own" >/dev/null
-[[ -f $own/.githooks/commit-msg ]] || die "binah-install deleted a repo's own commit-msg hook"
 
 exit "$status"

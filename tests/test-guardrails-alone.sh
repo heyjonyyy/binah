@@ -55,29 +55,20 @@ fail src/app.ts .github/workflows/hygiene.yml src/app.ts
 fail README.md policy/secret-allowlist README.md
 fail tests/test-one-pr.sh scripts/check-one-pr.sh tests/test-one-pr.sh
 
-# scripts/binah-install and scripts/lib are not guardrail paths.
-pass scripts/binah-install scripts/lib/wire-hygiene.py
+# scripts/lib is not a guardrail path.
+pass scripts/lib/other.py
 
-if "$check" scripts/check-secrets.sh scripts/lib/wire-hygiene.py >/dev/null 2>"$err"; then
+if "$check" scripts/check-secrets.sh scripts/lib/other.py >/dev/null 2>"$err"; then
   printf 'a check script plus another script should fail\n' >&2
   exit 1
 fi
-if ! grep -q 'scripts/lib/wire-hygiene.py' "$err"; then
+if ! grep -q 'scripts/lib/other.py' "$err"; then
   printf 'mixed failure should name the other path\n' >&2
   cat "$err" >&2
   exit 1
 fi
 
 fail src/app.ts scripts/lib/common.sh src/app.ts
-
-kit=$(mktemp -d)
-bash "$root/scripts/binah-install" "$kit" >/dev/null
-installed=()
-while IFS= read -r path; do
-  installed+=("$path")
-done < <(cd "$kit" && find . -type f | sed 's#^\./##')
-rm -rf "$kit"
-pass "${installed[@]}" rules.md templates/expo-release/README.md
 
 pass .github/workflows/hygiene.yml scripts/check-agent-layout.sh \
   .agents/skills/agent-preflight/SKILL.md .claude/skills \

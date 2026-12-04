@@ -33,7 +33,7 @@ Repo under `jesuisjony`; 2FA on the account.
 2FA; secret scanning + push protection on; Dependabot alerts on; fine-grained tokens only, one repo, expiring.
 
 ## Branch names and pull request bodies
-The branch pattern is the one line in binah `policy/branch-name.regex`. Refa copies it with `scripts/binah-install`. The same install copies `templates/pull_request_template.md` to `.github/pull_request_template.md` and wires the hygiene job (branch name, pull request body, one pull request one job, current-tree secret scan). A body needs `## Why`, `## What changed`, and `## How to test`. Mobile changes add phone steps. UI changes name the design files the agent pulled with `scripts/sync-design-files.sh`.
+The branch pattern is the one line in binah `policy/branch-name.regex`. A repo that runs a `hygiene` job checks it there, along with the pull request body. `templates/pull_request_template.md` is the body template. A body needs `## Why`, `## What changed`, and `## How to test`. Mobile changes add phone steps. UI changes name the design files the agent pulled with `scripts/sync-design-files.sh`.
 
 ## How to verify it works
 A test PR: the `ci` workflow's `verify` job reports, branch-name and signature checks pass, Bugbot trigger comments `bugbot run` while the PR is a draft, and the PR squash-merges once CI is green.

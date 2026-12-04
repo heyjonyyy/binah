@@ -21,7 +21,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 
 ## Setup
 
-1. Create the dispatcher token (see GitHub token) and save it to `~/.config/binah/dispatch-token` with mode 600.
+1. Create the dispatcher token (see GitHub token). On a VPS, in CI or in a cloud session, put it in the `DISPATCH_TOKEN` environment variable from that environment's secret store. On a personal machine you may instead save it to `~/.config/binah/dispatch-token` with mode 600. `DISPATCH_TOKEN` wins when both exist.
 2. Copy `config.example.json` to `config.json` (gitignored) and set each repo's local checkout path. A repo with no checkout is still reported, but its issues are skipped.
 3. Create the shared labels once: `fleet/dispatch/sync-labels` shows the plan, `fleet/dispatch/sync-labels --apply` writes it. It creates missing labels and updates changed ones. It never deletes a label.
 4. Check the plan with `python3 fleet/dispatch/dispatch.py run --dry-run`. It reads GitHub, prints the queue and the state it would write, and writes nothing.
@@ -42,7 +42,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 | `trailer_pattern` | Claude, Cursor, Grok and other AI names | A commit without a match fails the attempt |
 | `blocked_patterns` | classifier and permission denial text | Output lines that mean an action was blocked |
 | `manual_merge_repos` | `["jesuisjony/whale"]` | Repos whose PRs the dispatcher never merges |
-| `token_file` | `~/.config/binah/dispatch-token` | The scoped token. A live run refuses to start without it. |
+| `token_file` | `~/.config/binah/dispatch-token` | The scoped token, used when `DISPATCH_TOKEN` is unset. A live run refuses to start without one of them. |
 
 To switch to another agent, such as Grok Build, change `agent_command`, `review_command` and, if its denial messages differ, `blocked_patterns`. The dispatcher reads Claude Code's `stream-json` result for `permission_denials`. For any other output it falls back to `blocked_patterns` and the review's `PASS` or `FAIL` line.
 

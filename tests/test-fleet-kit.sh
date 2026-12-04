@@ -33,8 +33,9 @@ for agents in "$root/AGENTS.md" "$root/fleet/templates/AGENTS.md"; do
   name=${agents#"$root"/}
   [[ $(grep '^## ' "$agents") == $'## Commands\n## Gotchas\n## Decisions not in the repo' ]] ||
     die "$name must have exactly the sections Commands, Gotchas, Decisions not in the repo"
-  (( $(wc -l <"$agents") <= 15 )) || die "$name is over 15 lines"
+  (( $(wc -l <"$agents") <= 25 )) || die "$name is over 25 lines"
   grep -q './scripts/verify.sh' "$agents" || die "$name must name ./scripts/verify.sh under Commands"
+  grep -q 'Never weaken, skip or delete a test to make CI pass' "$agents" || die "$name must keep the never-weaken-a-test decision"
   if grep -nE '\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b|\*\*' "$agents" >&2; then
     die "$name uses emphasis words or bold"
   fi
@@ -43,8 +44,10 @@ done
 for settings in "$root/.claude/settings.json" "$root/fleet/templates/claude-settings.json"; do
   jq -e '
     (.permissions.deny | index("Read(./.env*)") and index("Read(./secrets/**)"))
+    and .extraKnownMarketplaces["pstack-claude"].source == {source: "github", repo: "michael-denyer/pstack-claude"}
+    and .enabledPlugins["pstack@pstack-claude"] == true
     and ([.hooks.Stop[].hooks[] | select(.type == "command")] | any(.command == "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-verify.sh\""))
-  ' "$settings" >/dev/null || die "${settings#"$root"/} needs the stop-verify.sh Stop hook and the .env and secrets deny rules"
+  ' "$settings" >/dev/null || die "${settings#"$root"/} needs the stop-verify.sh Stop hook, the .env and secrets deny rules, and pstack enabled from its marketplace"
 done
 
 if grep -rn 'pull_request_target' "$root/.github" "$root/fleet" >/dev/null; then
