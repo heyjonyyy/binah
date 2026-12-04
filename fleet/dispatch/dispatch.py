@@ -236,6 +236,9 @@ class Gh:
     def pr_ready(self, repo: str, number: int) -> None:
         self.run("pr", "ready", str(number), "-R", repo)
 
+    def merge_pr(self, repo: str, number: int, head_sha: str) -> None:
+        self.run("pr", "merge", str(number), "-R", repo, "--squash", "--match-head-commit", head_sha)
+
     def labels(self, repo: str) -> list:
         return self.json("label", "list", "-R", repo, "--limit", "300", "--json", "name,color,description") or []
 
@@ -315,6 +318,7 @@ class JobRecord:
     reason: str = ""
     attempts: int = 0
     pr: Optional[int] = None
+    verified_sha: Optional[str] = None
     blocked_action: Optional[str] = None
     started_at: str = ""
     finished_at: str = ""
@@ -354,7 +358,7 @@ def run_attempt(issue: m.Issue, branch: str, default: str, wt: Path, previous: O
     passed, reason = m.parse_review(review.text)
     if not passed:
         return failed("review FAIL: " + reason)
-    return m.Attempt(m.Outcome.PASSED, "review PASS: " + reason, blocked, number)
+    return m.Attempt(m.Outcome.PASSED, "review PASS: " + reason, blocked, number, pr.head_sha)
 
 
 def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list) -> JobRecord:
@@ -379,6 +383,7 @@ def run_job(issue: m.Issue, cfg: Config, gh: Gh, runner: Runner, decisions: list
             if step == "ready":
                 gh.pr_ready(issue.repo, attempt.pr)
                 record.outcome = "passed"
+                record.verified_sha = attempt.head_sha
                 if attempt.blocked_action:
                     decisions.append(decision(issue, "denied_but_finished", attempt.blocked_action, attempt.reason))
                 break
@@ -481,6 +486,25 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
     return state
 
 
+def merge_verified(gh: Gh, prs: dict, defaults: dict, jobs: list, dry_run: bool) -> tuple:
+    verified = {(j["repo"], j["pr"], j.get("verified_sha")) for j in jobs if j.get("outcome") == "passed"}
+    merged, errors = [], []
+    for repo, open_prs in prs.items():
+        for pr in open_prs:
+            if pr.draft or pr.base != defaults.get(repo) or (repo, pr.number, pr.head_sha) not in verified:
+                continue
+            try:
+                if m.gate_verdict(gh.checks(repo, pr.number))[0] != m.GateVerdict.GREEN:
+                    continue
+                if not dry_run:
+                    gh.merge_pr(repo, pr.number, pr.head_sha)
+            except GhError as e:
+                errors.append(str(e))
+                continue
+            merged.append({"repo": repo, "number": pr.number, "title": pr.title, "url": pr.url, "head_sha": pr.head_sha})
+    return merged, errors
+
+
 @contextlib.contextmanager
 def single_run(lock_path: Path):
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -526,10 +550,15 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
         for repo in {j.repo for j in ran}:
             issues[repo] = gh.issues(repo)
             prs[repo] = gh.open_prs(repo)
+    merged, merge_errors = merge_verified(gh, prs, defaults, previous.get("history", []) + [asdict(j) for j in ran], dry_run)
+    if merged and not dry_run:
+        for repo in {e["repo"] for e in merged}:
+            prs[repo] = gh.open_prs(repo)
     state = build_state(cfg, gh, issues, prs, defaults, ran, queue if dry_run else queue[len(batch):],
                         red_main, previous, decisions, "dry-run" if dry_run else ("full" if full else "run"), now)
     state["repos_without_ci"] = no_ci
-    state["errors"] = errors + state["errors"]
+    state["would_merge" if dry_run else "merged"] = merged
+    state["errors"] = errors + state["errors"] + merge_errors
     if dry_run:
         state["would_run"] = state["queue"][: len(batch)]
     else:

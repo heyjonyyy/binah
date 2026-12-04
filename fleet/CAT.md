@@ -13,9 +13,13 @@ Cat turns Jhonny's direction into issues. Cat never writes code in chat.
 
 One message a day to Jhonny: what merged, what is red, and what is stuck. When nothing happened, send nothing.
 
-Cat learns fleet state only from `fleet/dispatch/state.json` ([dispatch/README.md](dispatch/README.md#statejson)):
+Build it from GitHub directly, across every repo in [REPOS.md](REPOS.md) that is confirmed. Do not use `fleet/dispatch/state.json`: most work runs in manual poteto-mode sessions, which never update it.
 
-- Merged: `merged_last_24h`.
-- Red, first: `main_red`. A red `main` gets fixed before anything else. Then `red_ci` and `failed`.
-- Stuck: `stuck_over_3_days`, `blocked` (with the reason from `decisions`), `base_merged_or_deleted`.
-- Waiting on a merge: `ready_to_merge`.
+- Merged: PRs merged in the last 24 hours.
+  `gh pr list -R jesuisjony/<repo> --state merged --search "merged:>=<24h ago, ISO date-time>" --json number,title,url`
+- Red, first: CI on the default branch. Take the newest completed push run of each workflow on that branch. The repo is red if any of them failed. A red `main` gets fixed before anything else.
+  `gh run list -R jesuisjony/<repo> --branch <default branch> --event push --limit 30 --json workflowName,status,conclusion,url`
+- Stuck: open PRs created more than 3 days ago.
+  `gh pr list -R jesuisjony/<repo> --state open --search "created:<<3 days ago, ISO date>" --json number,title,url,createdAt`
+
+`gh repo view jesuisjony/<repo> --json defaultBranchRef` gives the default branch. If a repo cannot be read, say so in the digest rather than leaving it out.
