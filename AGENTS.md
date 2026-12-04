@@ -32,7 +32,7 @@ Jhonny decides these: CI and workflow files, the gate scripts, rule changes (`ru
 
 ## Git
 
-- Branch names match `policy/branch-name.regex`: `^(feat|fix|hotfix|chore|docs|refactor|test|release)/[a-z0-9][a-z0-9-]*$`.
+- Branch names match `policy/branch-name.regex`: `^(feat|fix|hotfix|chore|docs|refactor|test|release|agent)/[a-z0-9][a-z0-9-]*$`.
 - Commits are authored as `policy/author`.
 - Agent commits carry an AI co-author trailer, so agent work stays distinguishable from Jhonny's own commits.
 - PRs open as draft; never merge.

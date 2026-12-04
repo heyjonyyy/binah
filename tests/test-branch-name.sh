@@ -28,9 +28,13 @@ pass refactor/run-01
 pass test/pins
 pass release/1-4-0
 pass feat/definitions-ae37
+pass agent/42-fleet-docs
 
 fail cursor/widget
 fail cursor/widget-fa93
+fail agent/
+fail agent/42/docs
+fail claude/42-docs
 fail feat/android-1.0.1-r8
 fail feat/foo.bar
 fail staging
