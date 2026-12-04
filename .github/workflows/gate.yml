@@ -4,9 +4,13 @@ on:
   workflow_call:
     inputs:
       setup:
-        description: "Toolchain for scripts/verify.sh: none, node-pnpm, bun, python, rust"
+        description: "Space-separated toolchains for scripts/verify.sh: none, node, node-pnpm, bun, python, rust"
         type: string
         default: none
+      fetch-depth:
+        description: "Commits to fetch; 0 fetches all history"
+        type: number
+        default: 1
 
 jobs:
   verify:
@@ -18,30 +22,39 @@ jobs:
         env:
           SETUP: ${{ inputs.setup }}
         run: |
-          case $SETUP in
-            none | node-pnpm | bun | python | rust) ;;
-            *)
-              printf 'verify: unknown setup "%s"; use none, node-pnpm, bun, python or rust\n' "$SETUP" >&2
-              exit 1
-              ;;
-          esac
+          for tool in $SETUP; do
+            case $tool in
+              none | node | node-pnpm | bun | python | rust) ;;
+              *)
+                printf 'verify: unknown setup "%s"; use none, node, node-pnpm, bun, python or rust\n' "$tool" >&2
+                exit 1
+                ;;
+            esac
+          done
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - if: inputs.setup == 'node-pnpm'
+          fetch-depth: ${{ inputs.fetch-depth }}
+      - if: contains(format(' {0} ', inputs.setup), ' node-pnpm ')
         uses: pnpm/action-setup@v6
-      - if: inputs.setup == 'node-pnpm'
+      - if: (contains(format(' {0} ', inputs.setup), ' node ') || contains(format(' {0} ', inputs.setup), ' node-pnpm ')) && hashFiles('.node-version', '.nvmrc') != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ${{ hashFiles('.node-version') != '' && '.node-version' || '.nvmrc' }}
+      - if: (contains(format(' {0} ', inputs.setup), ' node ') || contains(format(' {0} ', inputs.setup), ' node-pnpm ')) && hashFiles('.node-version', '.nvmrc') == ''
         uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      - if: inputs.setup == 'bun'
+      - if: contains(format(' {0} ', inputs.setup), ' bun ')
         uses: oven-sh/setup-bun@v2
-      - if: inputs.setup == 'python'
+      - if: contains(format(' {0} ', inputs.setup), ' python ')
         uses: actions/setup-python@v7
         with:
           python-version: 3.x
-      - if: inputs.setup == 'rust'
+      - if: contains(format(' {0} ', inputs.setup), ' rust ')
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - name: Run scripts/verify.sh
         run: |
           if [[ ! -f scripts/verify.sh ]]; then

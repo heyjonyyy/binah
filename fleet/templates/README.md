@@ -4,7 +4,8 @@ A fleet repo copies these files:
 
 | Template | Copy to | What it does |
 |---|---|---|
-| `ci.yml` | `.github/workflows/ci.yml` | Runs `./scripts/verify.sh` on every PR and on pushes to `main`, through binah's `gate.yml` |
+| `ci.yml` | `.github/workflows/ci.yml` | Runs `./scripts/verify.sh` on every PR and on pushes to `main`, through binah's `gate.yml`. Set `setup` to the toolchains verify needs, space-separated: `node`, `node-pnpm`, `bun`, `python`, `rust`. Node follows `.node-version` or `.nvmrc` when present. Set `fetch-depth: 0` when verify needs git history. |
+| `claude.yml` | `.github/workflows/claude.yml` | Runs Claude Code when an issue or PR comment mentions `@claude`. Needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, from `claude setup-token`. |
 | `AGENTS.md` | `AGENTS.md` | Commands, gotchas and decisions not in the repo. Fill it only with facts you were given. |
 | `CLAUDE.md` | `CLAUDE.md` | `@AGENTS.md`, so Claude Code reads the same file |
 | `claude-settings.json` | `.claude/settings.json` | Runs `stop-verify.sh` as a Stop hook, and denies reading `.env*` and `secrets/` |
