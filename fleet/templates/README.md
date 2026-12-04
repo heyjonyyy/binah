@@ -4,8 +4,8 @@ A fleet repo copies these files:
 
 | Template | Copy to | What it does |
 |---|---|---|
-| `ci.yml` | `.github/workflows/ci.yml` | Runs `./scripts/verify.sh` on every PR and on pushes to `main`, through binah's `gate.yml`. Set `setup` to the toolchains verify needs, space-separated: `node`, `node-pnpm`, `bun`, `python`, `rust`. Node follows `.node-version` or `.nvmrc` when present. Set `fetch-depth: 0` when verify needs git history. |
-| `claude.yml` | `.github/workflows/claude.yml` | Runs Claude Code when an issue or PR comment mentions `@claude`. Needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, from `claude setup-token`. |
+| `ci.yml` | `.github/workflows/ci.yml` | Runs `./scripts/verify.sh` on every PR and on pushes to `main`, through binah's `gate.yml`. Set `setup` to the toolchains verify needs, space-separated: `node`, `node-pnpm`, `bun`, `python`, `rust`. Node follows `.node-version` or `.nvmrc` when present. Set `fetch-depth: 0` when verify needs git history. A repo whose tests require every action pinned by commit uses `gate.yml@<commit> # v1`, where the commit is binah's `v1` tag. |
+| `claude.yml` | `.github/workflows/claude.yml` | Runs Claude Code when an issue or PR comment mentions `@claude`. Needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, from `claude setup-token`. Installs pstack through the action's `plugin_marketplaces` and `plugins` inputs, so `/pstack:poteto-mode` works in the run. |
 | `AGENTS.md` | `AGENTS.md` | Commands, gotchas and decisions not in the repo. Fill it only with facts you were given. |
 | `CLAUDE.md` | `CLAUDE.md` | `@AGENTS.md`, so Claude Code reads the same file |
 | `claude-settings.json` | `.claude/settings.json` | Runs `stop-verify.sh` as a Stop hook, denies reading `.env*` and `secrets/`, and enables pstack from its marketplace (`extraKnownMarketplaces`, `enabledPlugins`) |

@@ -35,6 +35,7 @@ for agents in "$root/AGENTS.md" "$root/fleet/templates/AGENTS.md"; do
     die "$name must have exactly the sections Commands, Gotchas, Decisions not in the repo"
   (( $(wc -l <"$agents") <= 25 )) || die "$name is over 25 lines"
   grep -q './scripts/verify.sh' "$agents" || die "$name must name ./scripts/verify.sh under Commands"
+  grep -q 'Open PRs ready, not as drafts' "$agents" || die "$name must keep the ready-PR decision"
   grep -q 'Never weaken, skip or delete a test to make CI pass' "$agents" || die "$name must keep the never-weaken-a-test decision"
   if grep -nE '\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b|\*\*' "$agents" >&2; then
     die "$name uses emphasis words or bold"
@@ -60,5 +61,9 @@ done
 for label in p1 p2 p3; do
   grep -qx -- "- \[ \] $label" "$root/.github/ISSUE_TEMPLATE/work.md" || die "work.md is missing the $label option"
 done
+
+grep -qx '          plugin_marketplaces: https://github.com/michael-denyer/pstack-claude.git' "$root/fleet/templates/claude.yml" &&
+  grep -qx '          plugins: pstack@pstack-claude' "$root/fleet/templates/claude.yml" ||
+  die 'fleet/templates/claude.yml must install pstack through plugin_marketplaces and plugins'
 
 exit "$status"

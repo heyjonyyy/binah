@@ -1,8 +1,8 @@
 # Merge playbook
 
-Version: 5.3 (matches rules.md).
+Version: 5.4 (matches rules.md).
 
-PR state follows rules.md. Open a PR as a draft while it is in development, so preview and deploy workflows do not run on every push. Mark it ready when it is ready for manual testing. pstack says to open every PR ready. In a repo governed by rules.md, rules.md wins. The agent that owns a PR squash-merges it (`gh pr merge <n> --squash`) once it is ready, CI is green, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. No admin bypass. While the pull request is still a draft, and before it is marked ready, the agent arranges a `bugbot run` comment. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`, then marks the pull request ready.
+PR state follows rules.md. Agents open PRs ready and enable auto-merge (`gh pr merge --auto --squash`). A PR squash-merges once CI is green, and every Bugbot thread has a decision (a fix commit or a won't-fix reason) and is resolved. No admin bypass. Where a repo uses Bugbot, the agent arranges a `bugbot run` comment right after opening the PR. Bugbot ignores agent accounts, so `bugbot-trigger.yml` or Refa posts it as Jhonny. If no finished Bugbot check appears within 15 minutes, the agent writes one pstack review pass as a comment that starts a line with `Review pass:`.
 
 How a refactor run gets its PRs merged. The rules' Merging section is the summary; this file is the procedure. Commands use the gh CLI. While Cursor cloud agents treat gh as read-only, the gh write steps (retargeting a child) run in the repo workflows named below, and agents run the git steps.
 
@@ -34,19 +34,11 @@ The integration PR stays a draft until the run ends. Every other PR in the run u
 ```
 git fetch origin
 git switch -c refactor/<name> origin/<run>
-gh pr create --draft --base <run> --title "<title>" --body-file <body>
+gh pr create --base <run> --title "<title>" --body-file <body>
+gh pr merge --auto --squash
 ```
-- Work on the draft. Commit and push. A push to a draft does not run preview or deploy workflows.
-- Mark the PR ready when the change is ready for manual testing. Before that, the local check command passes and a review has already run.
-  ```
-  git log --format='%h %G? %s' origin/<run>..HEAD
-  ```
-  Every line shows `G`.
-- While the pull request is still a draft, comment `bugbot run` (posted as Jhonny). Wait up to 15 minutes for a finished Bugbot check (`SUCCESS`, `FAILURE`, or `NEUTRAL`). If none appears, write a comment that starts a line with `Review pass:` after one pstack review pass. Then mark the pull request ready.
-- Marking ready starts the preview used for that test. Do not mark the PR ready while it is still in development. The review already happened in the previous step.
-  ```
-  gh pr ready <n>
-  ```
+- Run the local check command before the first push. Commit and push.
+- Where the repo uses Bugbot, comment `bugbot run` (posted as Jhonny). Wait up to 15 minutes for a finished Bugbot check (`SUCCESS`, `FAILURE`, or `NEUTRAL`). If none appears, write a comment that starts a line with `Review pass:` after one pstack review pass.
 - Watch it. Fix red checks and go through Bugbot findings one by one. Each gets a fix commit or a won't-fix reason, then the thread is resolved. Once CI is green and every thread is resolved, squash-merge.
   ```
   gh pr checks <n> --watch
