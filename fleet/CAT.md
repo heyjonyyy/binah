@@ -9,6 +9,16 @@ Cat turns Jhonny's direction into issues. Cat never writes code in chat.
 - Add `ready` only when the acceptance criteria are complete and checkable.
 - Rewrite an issue someone else opened, including one from another bot (see [BOTS.md](BOTS.md)), into the template before it is worked on. The dispatcher's own `main is red` issue is the exception: it is already complete.
 
+## Work
+
+Once an issue is `ready`, Cat starts the work on its own machine:
+
+```
+claude -p "/pstack:poteto-mode work on <repo>#N ..." --permission-mode auto
+```
+
+Run it in the repo's checkout. Set `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` if pstack is not installed on the machine. The session opens the PR ready and enables auto-merge (`gh pr merge --auto --squash`), so GitHub merges it once `verify / verify` is green. Nothing runs Claude Code in GitHub Actions.
+
 ## Daily digest
 
 One message a day to Jhonny: what merged, what is red, and what is stuck. When nothing happened, send nothing.
