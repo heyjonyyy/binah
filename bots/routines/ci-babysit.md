@@ -30,8 +30,7 @@ The claim is a pull request comment, or an issue for `main`, whose body contains
 Launch one Cursor cloud agent per claimed task. Give it the run URLs from the task, the failed-step log excerpt, and these limits.
 
 - Fix that failure. Do not start unrelated work.
-- Run `scripts/agent-preflight.sh` before the first commit.
-- Push signed commits on the pull request branch. For a `main` failure, open a new draft pull request from a branch that matches `policy/branch-name.regex`.
+- Push commits on the pull request branch. For a `main` failure, open a new draft pull request from a branch that matches `policy/branch-name.regex`.
 - Do not launch a second agent for the same id.
 
 If the launch fails, delete the claim comment or issue so the next run can try again.

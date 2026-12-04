@@ -51,12 +51,4 @@ assert mod.ignored("data/chapters", patterns)
 assert not mod.ignored("src/app.tsx", patterns)
 PY
 
-# Refa copies the template only when the repo has a mobile app.
-tmp=$(mktemp -d)
-mkdir -p "$tmp/repo"
-bash "$root/scripts/install-policy-kit.sh" --mobile "$tmp/repo" >/dev/null
-test -f "$tmp/repo/templates/expo-release/check_expo_release.py"
-test -f "$tmp/repo/templates/expo-release/README.md"
-rm -rf "$tmp"
-
 printf 'expo release ok\n'

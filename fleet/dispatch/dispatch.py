@@ -104,9 +104,9 @@ class MissingToken(RuntimeError):
 
 def scoped_env(token_file: str) -> dict:
     path = resolve(token_file)
-    token = path.read_text().strip() if path.is_file() else ""
+    token = os.environ.get("DISPATCH_TOKEN", "").strip() or (path.read_text().strip() if path.is_file() else "")
     if not token:
-        raise MissingToken(f"no dispatcher token in {path}; a live run uses only the scoped token, never the default gh login")
+        raise MissingToken(f"no DISPATCH_TOKEN and no dispatcher token in {path}; a live run uses only the scoped token, never the default gh login")
     return {
         "GH_TOKEN": token,
         "GITHUB_TOKEN": token,

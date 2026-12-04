@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -428,6 +430,13 @@ class ScopedToken(unittest.TestCase):
         self.assertEqual(d.main(["run", "--config", str(self.config)]), 2)
         self.assertFalse((self.tmp / "state.json").exists())
         self.assertFalse((self.tmp / "lock").exists())
+
+    def test_dispatch_token_env_wins_over_the_file(self):
+        (self.tmp / "token").write_text("from-file\n")
+        with mock.patch.dict(os.environ, {"DISPATCH_TOKEN": "from-env"}):
+            self.assertEqual(d.scoped_env(str(self.tmp / "token"))["GH_TOKEN"], "from-env")
+        with mock.patch.dict(os.environ, {"DISPATCH_TOKEN": ""}):
+            self.assertEqual(d.scoped_env(str(self.tmp / "token"))["GH_TOKEN"], "from-file")
 
     def test_token_reaches_gh_and_replaces_the_git_credential_helper(self):
         (self.tmp / "token").write_text("t0ken\n")
