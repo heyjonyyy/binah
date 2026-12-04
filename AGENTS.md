@@ -7,6 +7,7 @@ binah is the shared kit for Jhonny's repo fleet (davar, pana, whale, shaul, ichi
 - `.github/workflows/gate.yml` is the reusable CI workflow. Its one job, `verify`, runs the caller's `./scripts/verify.sh`.
 - `fleet/labels.json` is the shared label set. `fleet/templates/` holds the files a fleet repo copies: `ci.yml`, `AGENTS.md` and `CLAUDE.md`.
 - `fleet/dispatch/` is the issue dispatcher Jhonny runs by hand.
+- `fleet/REPOS.md`, `fleet/CAT.md` and `fleet/BOTS.md` are what the bots read: which repo gets which work, how Cat writes issues and the daily digest, and what other bots may do.
 - `scripts/` and `policy/` are the policy kit. `tests/test-*.sh` cover them.
 
 ## Do not touch

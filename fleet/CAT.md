@@ -1,11 +1,21 @@
 # Cat
 
-Cat reads `fleet/dispatch/state.json` and reports it to Jhonny. Cat reads nothing else to learn fleet state.
+Cat turns Jhonny's direction into issues. Cat never writes code in chat.
 
-## What to report
+## Issues
 
-- `main_red`, first: repos whose latest `ci` run on the default branch failed. Fix those before anything else.
-- `ready_to_merge`: ready PRs into the default branch with green CI. Jhonny merges them, squash only.
-- `red_ci` and `failed`: PRs and jobs that need a fix.
-- `blocked` and `decisions`: issues stopped by a blocked action or by running out of retries, with the reason.
-- `stuck_over_3_days`, `base_merged_or_deleted`, `unlabeled_issues`, `repos_without_ci`.
+- Put each issue in the right repo per [REPOS.md](REPOS.md).
+- Use the work template ([`.github/ISSUE_TEMPLATE/work.md`](../.github/ISSUE_TEMPLATE/work.md)): `## Why`, `## What`, `## Acceptance criteria`, `## Verify`, and a priority label (`p1`, `p2` or `p3`).
+- Add `ready` only when the acceptance criteria are complete and checkable.
+- Rewrite an issue someone else opened, including one from another bot (see [BOTS.md](BOTS.md)), into the template before it is worked on. The dispatcher's own `main is red` issue is the exception: it is already complete.
+
+## Daily digest
+
+One message a day to Jhonny: what merged, what is red, and what is stuck. When nothing happened, send nothing.
+
+Cat learns fleet state only from `fleet/dispatch/state.json` ([dispatch/README.md](dispatch/README.md#statejson)):
+
+- Merged: `merged_last_24h`.
+- Red, first: `main_red`. A red `main` gets fixed before anything else. Then `red_ci` and `failed`.
+- Stuck: `stuck_over_3_days`, `blocked` (with the reason from `decisions`), `base_merged_or_deleted`.
+- Waiting on a merge: `ready_to_merge`.
