@@ -15,7 +15,7 @@ Rule changes get a changelog line.
 - `.githooks/`: the pre-push check for branch names and agent layout. There is no commit-msg hook, so AI co-author trailers stay.
 
 ## Changelog
-- 2026-12-04: AGENTS.md is cut to commands, gotchas and decisions not in the repo (rules 5.1). `fleet/templates/claude-settings.json` adds a Stop hook that runs `./scripts/verify.sh` and denies reading `.env*` and `secrets/`. binah uses both.
+- 2026-12-04: AGENTS.md is cut to commands, gotchas and decisions not in the repo (rules 5.1). `fleet/templates/claude-settings.json` and `stop-verify.sh` add a Stop hook that runs `./scripts/verify.sh` and denies reading `.env*` and `secrets/`. binah uses both.
 - 2026-12-04: the fleet kit is cut to the minimum. CI runs `./scripts/verify.sh` and nothing else. The guard and approval jobs, `.github/guard-paths`, the automerge workflow, `fleet/merge-guarded.sh` and the unapproved-bypass check are gone, along with the Tier A, approval and ruleset requirements (rules 5.0). Fleet repos copy `fleet/templates/ci.yml`, `AGENTS.md` and `CLAUDE.md`.
 - 2026-12-03: the commit-msg hook that stripped Cursor's co-author trailer and `policy/forbidden-trailers` are gone. `binah-install` and the preflight delete the old copies. Agent commits keep their AI co-author trailer (rules 4.12).
 - 2026-11-02: a recovery fold passes only when `policy/backlog-recovery` on the default branch lists that pull. The label exemption was dropped because agents hold Jhonny's credentials. Adding a number there is Tier A.

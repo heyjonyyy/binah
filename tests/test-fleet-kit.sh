@@ -16,8 +16,8 @@ jq -e '
 
 [[ $(cat "$root/fleet/templates/CLAUDE.md") == '@AGENTS.md' ]] || die 'fleet/templates/CLAUDE.md must be the single line @AGENTS.md'
 
-[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json ' ]] ||
-  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml and claude-settings.json'
+[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json stop-verify.sh ' ]] ||
+  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json and stop-verify.sh'
 
 grep -q 'uses: jesuisjony/binah/.github/workflows/gate.yml@main' "$root/fleet/templates/ci.yml" || die 'fleet/templates/ci.yml must call gate.yml@main'
 
@@ -43,8 +43,8 @@ done
 for settings in "$root/.claude/settings.json" "$root/fleet/templates/claude-settings.json"; do
   jq -e '
     (.permissions.deny | index("Read(./.env*)") and index("Read(./secrets/**)"))
-    and ([.hooks.Stop[].hooks[].command] | any(test("scripts/verify.sh") and test("exit 2")))
-  ' "$settings" >/dev/null || die "${settings#"$root"/} needs the verify.sh Stop hook and the .env and secrets deny rules"
+    and ([.hooks.Stop[].hooks[] | select(.type == "command")] | any(.command == "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-verify.sh\""))
+  ' "$settings" >/dev/null || die "${settings#"$root"/} needs the stop-verify.sh Stop hook and the .env and secrets deny rules"
 done
 
 if grep -rn 'pull_request_target' "$root/.github" "$root/fleet" >/dev/null; then

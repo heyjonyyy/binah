@@ -11,7 +11,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { ./scripts/verify.sh 1>&2 || exit 2; }"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-verify.sh\"",
+            "timeout": 1800
           }
         ]
       }

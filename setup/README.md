@@ -3,7 +3,7 @@
 One process for every repo and service, so a new service plugs in the same way.
 
 ## Process
-1. **Declare parts.** The repo's AGENTS.md (or `setup.yml`) lists its parts: `site`, `api`, `worker`, `mobile`, `data`.
+1. **Declare parts.** The repo's `setup.yml` lists its parts: `site`, `api`, `worker`, `mobile`, `data`.
 2. **Map parts to services** with the table below. Add a service only when a part needs it.
 3. **Follow each service file** (fixed template `_template.md`): the bot does the "bot can automate" items through its connectors, and Jhonny does the numbered manual steps.
 4. **Verify** with each file's "how to verify" section, then record the date in "last verified".

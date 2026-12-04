@@ -13,7 +13,7 @@ Placeholders: `<base>` is the project base the brief names, `<run>` is the run's
   ```
   gh repo edit --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --delete-branch-on-merge=true
   ```
-- CI: copy binah's `fleet/templates/ci.yml` to `.github/workflows/ci.yml`. It calls binah's `gate.yml`, whose one job, `verify`, runs `./scripts/verify.sh`. Copy the rest of `fleet/templates/` as its README lists them: `AGENTS.md`, `CLAUDE.md`, and `claude-settings.json` as `.claude/settings.json`.
+- CI: copy binah's `fleet/templates/ci.yml` to `.github/workflows/ci.yml`. It calls binah's `gate.yml`, whose one job, `verify`, runs `./scripts/verify.sh`. Copy the rest of `fleet/templates/` as its README lists them: `AGENTS.md`, `CLAUDE.md`, `claude-settings.json` as `.claude/settings.json`, and `stop-verify.sh` as `.claude/hooks/stop-verify.sh`.
 - Workflows: `restack.yml` (retargets children after a merge) and `scripts/check-one-pr.sh` in `hygiene` (section 3).
 - Verify before the first PR: open a throwaway PR, confirm CI goes green, squash-merge it, and confirm the merge commit shows Verified.
   ```
