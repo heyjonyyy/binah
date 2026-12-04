@@ -16,7 +16,8 @@ jq -e '
 
 [[ $(cat "$root/fleet/templates/CLAUDE.md") == '@AGENTS.md' ]] || die 'fleet/templates/CLAUDE.md must be the single line @AGENTS.md'
 
-[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md ci.yml ' ]] || die 'fleet/templates holds only AGENTS.md, CLAUDE.md and ci.yml'
+[[ $(ls "$root/fleet/templates" | LC_ALL=C sort | tr '\n' ' ') == 'AGENTS.md CLAUDE.md README.md ci.yml claude-settings.json stop-verify.sh ' ]] ||
+  die 'fleet/templates holds only AGENTS.md, CLAUDE.md, README.md, ci.yml, claude-settings.json and stop-verify.sh'
 
 grep -q 'uses: jesuisjony/binah/.github/workflows/gate.yml@main' "$root/fleet/templates/ci.yml" || die 'fleet/templates/ci.yml must call gate.yml@main'
 
@@ -28,11 +29,23 @@ PY
 )
 [[ $jobs == verify ]] || die "gate.yml must have exactly one job, verify; found: $jobs"
 
-for heading in Purpose 'Do not touch' Verify; do
-  grep -qx "## $heading" "$root/fleet/templates/AGENTS.md" || die "fleet/templates/AGENTS.md is missing ## $heading"
+for agents in "$root/AGENTS.md" "$root/fleet/templates/AGENTS.md"; do
+  name=${agents#"$root"/}
+  [[ $(grep '^## ' "$agents") == $'## Commands\n## Gotchas\n## Decisions not in the repo' ]] ||
+    die "$name must have exactly the sections Commands, Gotchas, Decisions not in the repo"
+  (( $(wc -l <"$agents") <= 15 )) || die "$name is over 15 lines"
+  grep -q './scripts/verify.sh' "$agents" || die "$name must name ./scripts/verify.sh under Commands"
+  if grep -nE '\b(MUST|NEVER|ALWAYS|IMPORTANT|CRITICAL)\b|\*\*' "$agents" >&2; then
+    die "$name uses emphasis words or bold"
+  fi
 done
-grep -q 'not done until `./scripts/verify.sh` passes locally and CI is green' "$root/fleet/templates/AGENTS.md" ||
-  die 'fleet/templates/AGENTS.md must say work is not done until verify.sh passes locally and CI is green'
+
+for settings in "$root/.claude/settings.json" "$root/fleet/templates/claude-settings.json"; do
+  jq -e '
+    (.permissions.deny | index("Read(./.env*)") and index("Read(./secrets/**)"))
+    and ([.hooks.Stop[].hooks[] | select(.type == "command")] | any(.command == "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-verify.sh\""))
+  ' "$settings" >/dev/null || die "${settings#"$root"/} needs the stop-verify.sh Stop hook and the .env and secrets deny rules"
+done
 
 if grep -rn 'pull_request_target' "$root/.github" "$root/fleet" >/dev/null; then
   die 'pull_request_target is not allowed in .github or fleet'
