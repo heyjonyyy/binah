@@ -48,6 +48,7 @@ DEFAULTS = {
     "labels": "fleet/labels.json",
     "red_main_title": "main is red",
     "stuck_days": 3,
+    "manual_merge_repos": ["jesuisjony/whale"],
     "token_file": "~/.config/binah/dispatch-token",
 }
 
@@ -486,10 +487,12 @@ def build_state(cfg: Config, gh: Gh, issues: dict, prs: dict, defaults: dict, ra
     return state
 
 
-def merge_verified(gh: Gh, prs: dict, defaults: dict, jobs: list, dry_run: bool) -> tuple:
+def merge_verified(gh: Gh, prs: dict, defaults: dict, jobs: list, manual: list, dry_run: bool) -> tuple:
     verified = {(j["repo"], j["pr"], j.get("verified_sha")) for j in jobs if j.get("outcome") == "passed"}
     merged, errors = [], []
     for repo, open_prs in prs.items():
+        if repo in manual:
+            continue
         for pr in open_prs:
             if pr.draft or pr.base != defaults.get(repo) or (repo, pr.number, pr.head_sha) not in verified:
                 continue
@@ -550,10 +553,14 @@ def dispatch(cfg: Config, gh: Gh, runner: Runner, dry_run: bool, full: bool, now
         for repo in {j.repo for j in ran}:
             issues[repo] = gh.issues(repo)
             prs[repo] = gh.open_prs(repo)
-    merged, merge_errors = merge_verified(gh, prs, defaults, previous.get("history", []) + [asdict(j) for j in ran], dry_run)
+    merged, merge_errors = merge_verified(gh, prs, defaults, previous.get("history", []) + [asdict(j) for j in ran],
+                                          cfg.manual_merge_repos, dry_run)
     if merged and not dry_run:
         for repo in {e["repo"] for e in merged}:
-            prs[repo] = gh.open_prs(repo)
+            try:
+                prs[repo] = gh.open_prs(repo)
+            except GhError as e:
+                merge_errors.append(str(e))
     state = build_state(cfg, gh, issues, prs, defaults, ran, queue if dry_run else queue[len(batch):],
                         red_main, previous, decisions, "dry-run" if dry_run else ("full" if full else "run"), now)
     state["repos_without_ci"] = no_ci

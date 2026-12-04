@@ -390,15 +390,22 @@ class State(Base):
         self.gh.checks_by_pr[32] = checks(verify="pending")
         jobs = [{"repo": REPO, "pr": n, "verified_sha": "sha1", "outcome": "passed"} for n in (30, 31, 32, 33, 34)]
         jobs.append({"repo": REPO, "pr": 35, "verified_sha": "sha1", "outcome": "failed"})
-        merged, errors = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, False)
+        merged, errors = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [], False)
         self.assertEqual(([e["number"] for e in merged], errors), ([30], []))
         self.assertEqual(self.gh.named("merge"), [("merge", 30, "sha1")])
+
+    def test_manual_merge_repo_is_never_merged(self):
+        self.gh.prs_by_repo[REPO] = [pr(30, draft=False)]
+        self.gh.checks_by_pr = {30: checks(verify="pass")}
+        jobs = [{"repo": REPO, "pr": 30, "verified_sha": "sha1", "outcome": "passed"}]
+        merged, _ = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [REPO], False)
+        self.assertEqual((merged, self.gh.named("merge")), ([], []))
 
     def test_dry_run_reports_would_merge_and_merges_nothing(self):
         self.gh.prs_by_repo[REPO] = [pr(30, draft=False)]
         self.gh.checks_by_pr = {30: checks(verify="pass")}
         jobs = [{"repo": REPO, "pr": 30, "verified_sha": "sha1", "outcome": "passed"}]
-        merged, _ = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, True)
+        merged, _ = d.merge_verified(self.gh, {REPO: self.gh.open_prs(REPO)}, {REPO: "main"}, jobs, [], True)
         self.assertEqual([e["number"] for e in merged], [30])
         self.assertEqual(self.gh.named("merge"), [])
 

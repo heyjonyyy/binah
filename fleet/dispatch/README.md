@@ -16,7 +16,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
    - PASS, with verify green, runs `gh pr ready` and records the commit it verified.
    - Any failure comments on the PR and counts as a retry. After `max_retries` retries, the issue gets the `blocked` label and a comment with the last reason.
    - If an action was blocked by a permission rule or the safety classifier and the attempt did not pass, there is no retry. The issue gets the `blocked` label and a comment that names the action, and `state.json` records it under `decisions`.
-6. Merges the PRs it owns. The dispatcher is the owning agent of its jobs' PRs, so it merges them as `rules.md` says, once `./scripts/verify.sh` has passed locally and CI is green. A PR merges (`gh pr merge --squash --match-head-commit`) when it is ready, its base is the default branch, its `ci` checks are green, and its head is the exact commit a passed job verified. CI usually finishes after the job, so the merge happens on the next run. A pushed change after the verify blocks the merge. `--dry-run` lists these PRs under `would_merge` and merges nothing.
+6. Merges the PRs it owns. The dispatcher is the owning agent of its jobs' PRs, so it merges them once `./scripts/verify.sh` has passed locally and CI is green (`rules.md`). It does not check Bugbot threads; its own review session stands in for that review. A PR merges (`gh pr merge --squash --match-head-commit`) when it is ready, its base is the default branch, its `ci` checks are green, and its head is the exact commit a passed job verified. CI usually finishes after the job, so the merge happens on the next run. A pushed change after the verify blocks the merge. `--dry-run` lists these PRs under `would_merge` and merges nothing. Repos in `manual_merge_repos` are never merged; their green PRs stay under `ready_to_merge` for Jhonny. whale is there by default, because signer changes wait for Jhonny.
 7. Writes `state.json`.
 
 ## Setup
@@ -41,6 +41,7 @@ A local dispatcher with no LLM in its own logic. Jhonny runs it by hand on their
 | `branch_template` | `agent/{issue}-{slug}` | Job branch name |
 | `trailer_pattern` | Claude, Cursor, Grok and other AI names | A commit without a match fails the attempt |
 | `blocked_patterns` | classifier and permission denial text | Output lines that mean an action was blocked |
+| `manual_merge_repos` | `["jesuisjony/whale"]` | Repos whose PRs the dispatcher never merges |
 | `token_file` | `~/.config/binah/dispatch-token` | The scoped token. A live run refuses to start without it. |
 
 To switch to another agent, such as Grok Build, change `agent_command`, `review_command` and, if its denial messages differ, `blocked_patterns`. The dispatcher reads Claude Code's `stream-json` result for `permission_denials`. For any other output it falls back to `blocked_patterns` and the review's `PASS` or `FAIL` line.
@@ -79,7 +80,7 @@ fleet/dispatch/sync-labels [--apply]
 
 ## state.json
 
-The only file Cat reads. It is rewritten after every run and is gitignored.
+The dispatcher's own record of its runs. It is rewritten after every run and is gitignored. Cat does not read it: Cat builds the daily digest from GitHub (see `fleet/CAT.md`), because manual sessions never update this file.
 
 | Key | Content |
 |---|---|
