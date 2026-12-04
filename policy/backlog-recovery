@@ -3,5 +3,5 @@
 # (git show origin/<default>:policy/backlog-recovery), never from the pull's head
 # or a base the pull chose.
 # A missing file counts as not listed. Comments start with #.
-# Adding a number is Tier A (editing guardrail files) and needs Jhonny's approval.
-# A label does not grant this: agents hold Jhonny's credentials.
+# Only Jhonny adds a number.
+# A label does not grant this, because agents hold Jhonny's credentials.

@@ -15,7 +15,7 @@ To add a new service, copy `_template.md`, fill every section (mark unknowns *un
 | Part | Services |
 |---|---|
 | every repo | [github](github.md), [security](security.md) |
-| agent-written commits (Cursor or Grok Bot) or signed-commit rulesets | [signing](signing.md) |
+| agent-written commits (Cursor or Grok Bot) | [signing](signing.md) |
 | Cursor cloud agents | [cursor](cursor.md) |
 | site | [cloudflare](cloudflare.md) |
 | api / worker | [railway](railway.md) |

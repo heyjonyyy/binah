@@ -169,9 +169,7 @@ def blocked_action(session: Session, patterns: Iterable[str]) -> Optional[str]:
 class GateVerdict(str, Enum):
     GREEN = "green"
     PENDING = "pending"
-    GUARD_ONLY = "guard_only"
-    NEEDS_APPROVAL = "needs_approval"
-    BROKEN = "broken"
+    RED = "red"
     MISSING = "missing"
 
 
@@ -187,52 +185,14 @@ def job_of(name: str) -> str:
 
 def gate_verdict(checks: Iterable[Check]) -> tuple:
     checks = list(checks)
-    jobs = {job_of(c.name): c.bucket for c in checks}
     failing = [c.name for c in checks if c.bucket in ("fail", "cancel")]
-    if "verify" not in jobs:
+    if not any(job_of(c.name) == "verify" for c in checks):
         return GateVerdict.MISSING, failing
     if any(c.bucket == "pending" for c in checks):
         return GateVerdict.PENDING, failing
     if not failing:
         return GateVerdict.GREEN, failing
-    failing_jobs = {job_of(n) for n in failing} - {"gate"}
-    other = failing_jobs - {"guard", "approval"}
-    must_pass = ["verify"] + (["qa"] if "qa" in jobs else [])
-    passing = all(jobs.get(j) == "pass" for j in must_pass)
-    if not other and passing and failing_jobs == {"guard"} and jobs.get("approval") == "pass":
-        return GateVerdict.GUARD_ONLY, failing
-    if not other and passing and "approval" in failing_jobs and failing_jobs <= {"guard", "approval"}:
-        return GateVerdict.NEEDS_APPROVAL, failing
-    return GateVerdict.BROKEN, failing
-
-
-@dataclass(frozen=True)
-class MergeDecision:
-    allowed: bool
-    reasons: tuple
-    verdict: GateVerdict
-    failing: tuple
-
-
-def merge_guarded_decision(pr_state: str, draft: bool, base: str, default_branch: str, checks: Iterable[Check]) -> MergeDecision:
-    verdict, failing = gate_verdict(checks)
-    reasons = []
-    if pr_state != "OPEN":
-        reasons.append(f"the PR is {pr_state.lower()}, not open")
-    if draft:
-        reasons.append("the PR is a draft")
-    if base != default_branch:
-        reasons.append(f"the base is {base}, not the default branch {default_branch}")
-    if verdict != GateVerdict.GUARD_ONLY:
-        if verdict == GateVerdict.GREEN:
-            reasons.append("the gate is green, so no admin merge is needed; merge normally")
-        elif verdict == GateVerdict.PENDING:
-            reasons.append("checks are still running")
-        elif verdict == GateVerdict.MISSING:
-            reasons.append("no gate verify check on this PR")
-        else:
-            reasons.append("failing checks besides guard: " + ", ".join(n for n in failing if job_of(n) not in ("guard", "gate")))
-    return MergeDecision(not reasons, tuple(reasons), verdict, tuple(failing))
+    return GateVerdict.RED, failing
 
 
 class Outcome(str, Enum):

@@ -5,7 +5,7 @@ The foundation of Jhonny's agent-friendly refactor and delivery stack.
 - `rules.md`: the refactor rules (versioned, with a changelog). Every rule names what enforces it.
 - `merge-playbook.md`: how agent PRs are merged, restacked and recovered.
 
-Rule changes need Jhonny's approval and a changelog line.
+Rule changes get a changelog line.
 - `setup/`: the setup catalog. One process (declare parts → map to services → follow each service file) and one file per service: [github](setup/github.md), [cloudflare](setup/cloudflare.md), [railway](setup/railway.md), [cursor](setup/cursor.md), [signing](setup/signing.md), [expo](setup/expo.md), [security](setup/security.md); template [setup/_template.md](setup/_template.md), process [setup/README.md](setup/README.md).
 - `bots/`: [Environment maintainer](bots/environment-maintainer.md), the Grok Bot teammate that applies and maintains the catalog. Routines live in `bots/routines/`.
 - `policy/`: author and branch-name regex. The scripts read these files.
@@ -15,6 +15,7 @@ Rule changes need Jhonny's approval and a changelog line.
 - `.githooks/`: the pre-push check for branch names and agent layout. There is no commit-msg hook, so AI co-author trailers stay.
 
 ## Changelog
+- 2026-12-04: the fleet kit is cut to the minimum. CI runs `./scripts/verify.sh` and nothing else. The guard and approval jobs, `.github/guard-paths`, the automerge workflow, `fleet/merge-guarded.sh` and the unapproved-bypass check are gone, along with the Tier A, approval and ruleset requirements (rules 5.0). Fleet repos copy `fleet/templates/ci.yml`, `AGENTS.md` and `CLAUDE.md`.
 - 2026-12-03: the commit-msg hook that stripped Cursor's co-author trailer and `policy/forbidden-trailers` are gone. `binah-install` and the preflight delete the old copies. Agent commits keep their AI co-author trailer (rules 4.12).
 - 2026-11-02: a recovery fold passes only when `policy/backlog-recovery` on the default branch lists that pull. The label exemption was dropped because agents hold Jhonny's credentials. Adding a number there is Tier A.
 - 2026-10-27: `binah-install` wires the hygiene job: one pull request one job, the pull request body check, and a current-tree secret scan. History-scanning Gitleaks stays off until that scan passes and fixtures are allowlisted.

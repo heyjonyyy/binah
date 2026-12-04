@@ -27,11 +27,7 @@
       "Bash(git push * --force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",
-      "Bash(git push * +*)",
-      "Bash(*merge-guarded*)",
-      "Bash(*record-ok*)",
-      "Edit(~/.local/state/binah/**)",
-      "Write(~/.local/state/binah/**)"
+      "Bash(git push * +*)"
     ]
   }
 }
